@@ -1,0 +1,3105 @@
+(() => {
+  "use strict";
+
+  /**
+   * Core game constants for logical pixel-art resolution, physics, shadow, and ambient particles.
+   */
+  const CONFIG = Object.freeze({
+    WIDTH: 640,
+    HEIGHT: 360,
+    WORLD_HEIGHT: 360,
+    MAX_DT: 0.05,
+    GRAVITY: 1260,
+    MAX_FALL_SPEED: 580,
+    MOVE_SPEED: 182,
+    GROUND_ACCEL: 1750,
+    GROUND_FRICTION: 1500,
+    AIR_ACCEL: 1180,
+    AIR_DRAG: 340,
+    JUMP_VELOCITY: -408,
+    JUMP_CUT_MULTIPLIER: 0.52,
+    COYOTE_TIME: 0.09,
+    JUMP_BUFFER_TIME: 0.1,
+    SNOW_COUNT: 130,
+    MOTE_COUNT: 34,
+    APERTURE_ROT_SPEED: 2.45,
+    SILHOUETTE_RANGE: 120,
+    SHADOW_DELAY: 3.0,
+    SHADOW_WARN_DIST: 145,
+    SHADOW_DANGER_DIST: 72,
+    ICE_HAZARD_GRAVITY: 540,
+  });
+
+  /**
+   * Per-level tuning configurations preserving Level 1 tutorial pacing and escalating Level 2.
+   */
+  const LEVEL_CONFIGS = Object.freeze({
+    1: {
+      id: 1,
+      hudLabel: "LEVEL 1 // TUTORIAL",
+      introEyebrow: "SECTOR 01 // INTRODUCTION",
+      introTitle: "FROZEN RIDGE",
+      introDesc:
+        "Master movement, aperture alignment, and light exposure while outrunning your 3-second shadow.",
+      introCornices: "INACTIVE",
+      theme: "ridge",
+      worldWidth: 1600,
+      spawnX: 48,
+      spawnY: 264,
+      exposureMax: 6.5,
+      alignToleranceDeg: 14,
+      shutterTier: 1,
+      captureDuration: 1.15,
+      bannerText: "LEVEL 1 // FROZEN RIDGE",
+    },
+    2: {
+      id: 2,
+      hudLabel: "LEVEL 2 // ICEFIELD",
+      introEyebrow: "SECTOR 02 // INTRODUCTION",
+      introTitle: "ALPINE ICEFIELD",
+      introDesc:
+        "Navigate narrow ice bridges, evade collapsing snow cornices, and lock the ±9° dual-ring iris with limited exposure.",
+      introCornices: "ACTIVE",
+      theme: "icefield",
+      worldWidth: 2400,
+      spawnX: 42,
+      spawnY: 264,
+      exposureMax: 4.8,
+      alignToleranceDeg: 9,
+      shutterTier: 2,
+      captureDuration: 1.1,
+      bannerText: "LEVEL 2 // ALPINE ICEFIELD",
+    },
+  });
+
+  /**
+   * High-level game states managed by the central state machine.
+   */
+  const GAME_STATES = Object.freeze({
+    MENU: "MENU",
+    INSTRUCTIONS: "INSTRUCTIONS",
+    LEVEL_INTRO: "LEVEL_INTRO",
+    PLAYING: "PLAYING",
+    PAUSED: "PAUSED",
+    FAILED: "FAILED",
+    VICTORY: "VICTORY",
+    FINAL_VICTORY: "FINAL_VICTORY",
+  });
+
+  /**
+   * Normalizes an angle in radians to [-PI, PI].
+   */
+  function normalizeAngle(angle) {
+    let a = angle;
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+
+  /**
+   * Procedural Web Audio API synthesizer for arctic ambience and gameplay SFX.
+   * Initializes strictly after the first user interaction to comply with browser autoplay rules.
+   */
+  class AudioSystem {
+    constructor() {
+      this.ctx = null;
+      this.masterGain = null;
+      this.ambienceGain = null;
+      this.noiseBuffer = null;
+      this.initialized = false;
+      this.muted = false;
+      this.lastTickTime = 0;
+    }
+
+    unlock() {
+      if (this.initialized) {
+        if (this.ctx && this.ctx.state === "suspended") {
+          this.ctx.resume().catch(() => {});
+        }
+        return;
+      }
+
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+
+      try {
+        this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = this.muted ? 0 : 0.42;
+        this.masterGain.connect(this.ctx.destination);
+
+        this.noiseBuffer = this._createNoiseBuffer();
+        this._startAmbience();
+        this.initialized = true;
+      } catch (_err) {
+        this.ctx = null;
+      }
+    }
+
+    toggleMute() {
+      this.muted = !this.muted;
+      if (this.masterGain && this.ctx) {
+        this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.42, this.ctx.currentTime, 0.04);
+      }
+      return this.muted;
+    }
+
+    setGameplayIntensity(isPlaying) {
+      if (!this.ambienceGain || !this.ctx) return;
+      const target = isPlaying ? 0.18 : 0.09;
+      this.ambienceGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.25);
+    }
+
+    _createNoiseBuffer() {
+      const sampleRate = this.ctx.sampleRate;
+      const length = sampleRate * 2;
+      const buffer = this.ctx.createBuffer(1, length, sampleRate);
+      const data = buffer.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < length; i++) {
+        const white = Math.random() * 2 - 1;
+        // Soft pink-ish arctic wind noise
+        lastOut = (lastOut + 0.04 * white) / 1.04;
+        data[i] = lastOut * 2.8;
+      }
+      return buffer;
+    }
+
+    _startAmbience() {
+      if (!this.ctx || !this.noiseBuffer) return;
+
+      this.ambienceGain = this.ctx.createGain();
+      this.ambienceGain.gain.value = 0.09;
+      this.ambienceGain.connect(this.masterGain);
+
+      // Filtered arctic wind loop
+      const windSource = this.ctx.createBufferSource();
+      windSource.buffer = this.noiseBuffer;
+      windSource.loop = true;
+
+      const windFilter = this.ctx.createBiquadFilter();
+      windFilter.type = "bandpass";
+      windFilter.frequency.value = 340;
+      windFilter.Q.value = 1.6;
+
+      const windLfo = this.ctx.createOscillator();
+      const windLfoGain = this.ctx.createGain();
+      windLfo.frequency.value = 0.14;
+      windLfoGain.gain.value = 130;
+      windLfo.connect(windLfoGain);
+      windLfoGain.connect(windFilter.frequency);
+
+      windSource.connect(windFilter);
+      windFilter.connect(this.ambienceGain);
+      windSource.start();
+      windLfo.start();
+
+      // Subtle glacial harmonic drone
+      const drone = this.ctx.createOscillator();
+      const droneGain = this.ctx.createGain();
+      drone.type = "sine";
+      drone.frequency.value = 110; // A2
+      droneGain.gain.value = 0.08;
+      drone.connect(droneGain);
+      droneGain.connect(this.ambienceGain);
+      drone.start();
+    }
+
+    _tone(freqStart, freqEnd, duration, type = "sine", volume = 0.2, delay = 0) {
+      if (!this.ctx || this.muted) return;
+      const now = this.ctx.currentTime + delay;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqStart, now);
+      if (freqEnd !== freqStart) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+      }
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(volume, now + Math.min(0.015, duration * 0.25));
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+
+    playJump() {
+      this._tone(210, 460, 0.14, "triangle", 0.16);
+      this._tone(320, 620, 0.1, "sine", 0.08, 0.02);
+    }
+
+    playLand() {
+      this._tone(135, 65, 0.08, "triangle", 0.12);
+    }
+
+    playApertureTick() {
+      if (!this.ctx || this.muted) return;
+      const now = this.ctx.currentTime;
+      if (now - this.lastTickTime < 0.07) return;
+      this.lastTickTime = now;
+      this._tone(740, 520, 0.025, "square", 0.035);
+    }
+
+    playAlignmentLock() {
+      this._tone(660, 880, 0.09, "sine", 0.12);
+      this._tone(990, 1320, 0.12, "sine", 0.09, 0.04);
+    }
+
+    playShutter(isOpen) {
+      if (isOpen) {
+        this._tone(420, 760, 0.07, "triangle", 0.12);
+      } else {
+        this._tone(580, 260, 0.06, "triangle", 0.09);
+      }
+    }
+
+    playCapture() {
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, i) => {
+        this._tone(freq, freq * 1.01, 0.24, "sine", 0.16, i * 0.065);
+      });
+    }
+
+    playCrash() {
+      this._tone(190, 48, 0.28, "sawtooth", 0.22);
+      this._tone(420, 110, 0.18, "square", 0.1, 0.02);
+    }
+
+    playShadowCatch() {
+      this._tone(220, 58, 0.36, "sawtooth", 0.22);
+      this._tone(165, 45, 0.42, "triangle", 0.18, 0.05);
+    }
+
+    playVictory(isFinal) {
+      const notes = isFinal
+        ? [440, 554.37, 659.25, 880, 1108.73]
+        : [440, 554.37, 659.25, 880];
+      notes.forEach((freq, i) => {
+        this._tone(freq, freq, 0.35, "triangle", 0.16, i * 0.09);
+      });
+    }
+  }
+
+  /**
+   * Tracks keyboard and mouse input with per-frame edge-trigger helpers.
+   */
+  class InputManager {
+    constructor(canvas, onUserGesture) {
+      this.canvas = canvas;
+      this.onUserGesture = onUserGesture;
+      this.keysDown = new Set();
+      this.keysPressed = new Set();
+      this.keysReleased = new Set();
+
+      this.mouse = {
+        x: CONFIG.WIDTH * 0.5,
+        y: CONFIG.HEIGHT * 0.5,
+        inCanvas: false,
+        isDown: false,
+        justClicked: false,
+        movedThisFrame: false,
+      };
+
+      this._bindEvents();
+    }
+
+    _bindEvents() {
+      window.addEventListener("keydown", (event) => {
+        if (this.onUserGesture) this.onUserGesture();
+
+        const gameKeys = [
+          "Space",
+          "ArrowLeft",
+          "ArrowRight",
+          "ArrowUp",
+          "ArrowDown",
+          "KeyA",
+          "KeyD",
+          "KeyQ",
+          "KeyE",
+          "KeyF",
+          "KeyR",
+          "KeyM",
+          "Enter",
+          "Escape",
+        ];
+
+        if (gameKeys.includes(event.code)) {
+          if (event.code === "Space" || event.code.startsWith("Arrow")) {
+            event.preventDefault();
+          }
+        }
+
+        if (!this.keysDown.has(event.code)) {
+          this.keysPressed.add(event.code);
+        }
+        this.keysDown.add(event.code);
+      });
+
+      window.addEventListener("keyup", (event) => {
+        this.keysDown.delete(event.code);
+        this.keysReleased.add(event.code);
+      });
+
+      window.addEventListener("blur", () => {
+        this.keysDown.clear();
+        this.keysPressed.clear();
+        this.keysReleased.clear();
+        this.mouse.isDown = false;
+      });
+
+      this.canvas.addEventListener("mousemove", (event) => {
+        const prevX = this.mouse.x;
+        const prevY = this.mouse.y;
+        this._updateMousePosition(event);
+        this.mouse.inCanvas = true;
+        if (Math.hypot(this.mouse.x - prevX, this.mouse.y - prevY) > 0.75) {
+          this.mouse.movedThisFrame = true;
+        }
+      });
+
+      this.canvas.addEventListener("mouseleave", () => {
+        this.mouse.inCanvas = false;
+        this.mouse.isDown = false;
+      });
+
+      this.canvas.addEventListener("mousedown", (event) => {
+        if (this.onUserGesture) this.onUserGesture();
+        if (event.button !== 0) return;
+        this._updateMousePosition(event);
+        this.mouse.inCanvas = true;
+        this.mouse.isDown = true;
+        this.mouse.justClicked = true;
+        this.mouse.movedThisFrame = true;
+      });
+
+      window.addEventListener("mouseup", (event) => {
+        if (event.button === 0) {
+          this.mouse.isDown = false;
+        }
+      });
+    }
+
+    _updateMousePosition(event) {
+      const rect = this.canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const scaleX = CONFIG.WIDTH / rect.width;
+      const scaleY = CONFIG.HEIGHT / rect.height;
+      this.mouse.x = Math.max(0, Math.min(CONFIG.WIDTH, (event.clientX - rect.left) * scaleX));
+      this.mouse.y = Math.max(0, Math.min(CONFIG.HEIGHT, (event.clientY - rect.top) * scaleY));
+    }
+
+    isDown(code) {
+      return this.keysDown.has(code);
+    }
+
+    wasPressed(code) {
+      return this.keysPressed.has(code);
+    }
+
+    wasReleased(code) {
+      return this.keysReleased.has(code);
+    }
+
+    getHorizontalAxis() {
+      const left = this.isDown("KeyA") || this.isDown("ArrowLeft") ? 1 : 0;
+      const right = this.isDown("KeyD") || this.isDown("ArrowRight") ? 1 : 0;
+      return right - left;
+    }
+
+    getApertureAxis() {
+      const ccw = this.isDown("KeyQ") ? 1 : 0;
+      const cw = this.isDown("KeyE") ? 1 : 0;
+      return cw - ccw;
+    }
+
+    endFrame() {
+      this.keysPressed.clear();
+      this.keysReleased.clear();
+      this.mouse.justClicked = false;
+      this.mouse.movedThisFrame = false;
+    }
+  }
+
+  /**
+   * Manages layered atmospheric snow particles, glowing ice motes, bursts, click pulses, and banners.
+   */
+  class ParticleSystem {
+    constructor() {
+      this.worldWidth = 2400;
+      this.snowflakes = [];
+      this.motes = [];
+      this.bursts = [];
+      this.pulses = [];
+      this.floatingTexts = [];
+      this._initAmbient();
+    }
+
+    setWorldWidth(width) {
+      this.worldWidth = width;
+    }
+
+    _initAmbient() {
+      for (let i = 0; i < CONFIG.SNOW_COUNT; i++) {
+        const depth = Math.random();
+        this.snowflakes.push({
+          x: Math.random() * CONFIG.WIDTH,
+          y: Math.random() * CONFIG.HEIGHT,
+          size: depth > 0.84 ? 2 : 1,
+          speedY: 14 + depth * 40,
+          speedX: -10 - depth * 22,
+          phase: Math.random() * Math.PI * 2,
+          swayAmp: 6 + depth * 12,
+          alpha: 0.22 + depth * 0.68,
+        });
+      }
+
+      for (let i = 0; i < CONFIG.MOTE_COUNT; i++) {
+        this.motes.push({
+          x: Math.random() * this.worldWidth,
+          y: 110 + Math.random() * 220,
+          vx: (Math.random() - 0.5) * 10,
+          vy: -8 - Math.random() * 14,
+          phase: Math.random() * Math.PI * 2,
+          radius: 1 + Math.random() * 1.5,
+          alpha: 0.25 + Math.random() * 0.45,
+        });
+      }
+    }
+
+    clearDynamic() {
+      this.bursts = [];
+      this.pulses = [];
+      this.floatingTexts = [];
+    }
+
+    spawnSnowBurst(x, y, count, spreadX = 65, speedY = -65, colorOverride = null) {
+      for (let i = 0; i < count; i++) {
+        this.bursts.push({
+          x: x + (Math.random() - 0.5) * 8,
+          y,
+          vx: (Math.random() - 0.5) * spreadX,
+          vy: speedY * (0.4 + Math.random() * 0.8),
+          life: 0.28 + Math.random() * 0.3,
+          maxLife: 0.58,
+          size: Math.random() > 0.45 ? 2 : 1,
+          color: colorOverride || (Math.random() > 0.35 ? "#b9f4ff" : "#5be2ff"),
+        });
+      }
+    }
+
+    spawnLightPulse(worldX, worldY, color = "rgba(190, 250, 255, 0.7)") {
+      this.pulses.push({
+        x: worldX,
+        y: worldY,
+        radius: 4,
+        maxRadius: 44,
+        life: 0.48,
+        maxLife: 0.48,
+        color,
+      });
+      this.spawnSnowBurst(worldX, worldY, 7, 85, -40);
+    }
+
+    spawnFloatingText(worldX, worldY, text, color = "#8cffda") {
+      this.floatingTexts.push({
+        x: worldX,
+        y: worldY,
+        text,
+        color,
+        life: 1.5,
+        maxLife: 1.5,
+      });
+    }
+
+    update(dt, time, cameraDeltaX, windBoost = 1) {
+      for (const flake of this.snowflakes) {
+        flake.y += flake.speedY * dt * (windBoost > 1 ? 1.15 : 1);
+        flake.x += (flake.speedX * windBoost + Math.sin(time * 1.3 + flake.phase) * flake.swayAmp) * dt;
+        flake.x -= cameraDeltaX * (0.25 + flake.size * 0.15);
+
+        if (flake.y > CONFIG.HEIGHT + 4) {
+          flake.y = -4;
+          flake.x = Math.random() * CONFIG.WIDTH;
+        }
+        if (flake.x < -6) flake.x += CONFIG.WIDTH + 10;
+        if (flake.x > CONFIG.WIDTH + 6) flake.x -= CONFIG.WIDTH + 10;
+      }
+
+      for (const mote of this.motes) {
+        mote.x += (mote.vx + Math.sin(time + mote.phase) * 7) * dt;
+        mote.y += mote.vy * dt;
+        if (mote.y < 30) {
+          mote.y = CONFIG.HEIGHT - 20;
+          mote.x = Math.random() * this.worldWidth;
+        }
+      }
+
+      for (let i = this.bursts.length - 1; i >= 0; i--) {
+        const p = this.bursts[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          this.bursts.splice(i, 1);
+          continue;
+        }
+        p.vy += 260 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+      }
+
+      for (let i = this.pulses.length - 1; i >= 0; i--) {
+        const pulse = this.pulses[i];
+        pulse.life -= dt;
+        if (pulse.life <= 0) {
+          this.pulses.splice(i, 1);
+          continue;
+        }
+        const progress = 1 - pulse.life / pulse.maxLife;
+        pulse.radius = 4 + (pulse.maxRadius - 4) * (1 - Math.pow(1 - progress, 2));
+      }
+
+      for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+        const ft = this.floatingTexts[i];
+        ft.life -= dt;
+        ft.y -= 18 * dt;
+        if (ft.life <= 0) {
+          this.floatingTexts.splice(i, 1);
+        }
+      }
+    }
+
+    renderWorldParticles(ctx, cameraX, time) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (const mote of this.motes) {
+        const sx = Math.round(mote.x - cameraX);
+        if (sx < -8 || sx > CONFIG.WIDTH + 8) continue;
+        const sy = Math.round(mote.y);
+        const pulse = 0.65 + 0.35 * Math.sin(time * 3 + mote.phase);
+        ctx.fillStyle = `rgba(108, 236, 255, ${(mote.alpha * pulse).toFixed(3)})`;
+        ctx.fillRect(sx, sy, Math.ceil(mote.radius), Math.ceil(mote.radius));
+      }
+
+      for (const pulse of this.pulses) {
+        const alpha = (pulse.life / pulse.maxLife) * 0.75;
+        const sx = Math.round(pulse.x - cameraX);
+        const sy = Math.round(pulse.y);
+
+        const grad = ctx.createRadialGradient(sx, sy, 1, sx, sy, pulse.radius);
+        grad.addColorStop(0, `rgba(190, 250, 255, ${(alpha * 0.65).toFixed(3)})`);
+        grad.addColorStop(0.65, `rgba(75, 225, 255, ${(alpha * 0.32).toFixed(3)})`);
+        grad.addColorStop(1, "rgba(75, 225, 255, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(sx, sy, pulse.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(175, 248, 255, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(sx, sy, Math.round(pulse.radius), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      for (const p of this.bursts) {
+        const alpha = Math.max(0, Math.min(1, p.life / p.maxLife));
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(Math.round(p.x - cameraX), Math.round(p.y), p.size, p.size);
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.font = "bold 9px Consolas, monospace";
+      ctx.textAlign = "center";
+      for (const ft of this.floatingTexts) {
+        const alpha = Math.max(0, Math.min(1, ft.life / (ft.maxLife * 0.5)));
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = "#041020";
+        ctx.fillText(ft.text, Math.round(ft.x - cameraX) + 1, Math.round(ft.y) + 1);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, Math.round(ft.x - cameraX), Math.round(ft.y));
+      }
+      ctx.globalAlpha = 1;
+      ctx.textAlign = "left";
+    }
+
+    renderScreenSnow(ctx) {
+      for (const flake of this.snowflakes) {
+        ctx.fillStyle = `rgba(220, 248, 255, ${flake.alpha.toFixed(2)})`;
+        ctx.fillRect(Math.round(flake.x), Math.round(flake.y), flake.size, flake.size);
+      }
+    }
+  }
+
+  /**
+   * Renders distinct glacier environments for Level 1 (Frozen Ridge) and Level 2 (Alpine Icefield).
+   */
+  class GlacierEnvironment {
+    constructor() {
+      this.stars = this._createStars(64);
+      this.farPeaks = this._createMountainLayer(20, 95, 175, 420);
+      this.midSpires = this._createMountainLayer(24, 130, 215, 680);
+      this.alpinePeaks = this._createMountainLayer(24, 62, 148, 910);
+    }
+
+    _createStars(count) {
+      const stars = [];
+      for (let i = 0; i < count; i++) {
+        stars.push({
+          x: Math.floor((i * 197 + 41) % 640),
+          y: Math.floor((i * 89 + 17) % 155),
+          size: i % 5 === 0 ? 2 : 1,
+          phase: i * 0.73,
+        });
+      }
+      return stars;
+    }
+
+    _createMountainLayer(count, minTopY, maxTopY, spanOffset) {
+      const peaks = [];
+      const segmentWidth = 96;
+      for (let i = -1; i < count; i++) {
+        const seed = Math.sin(i * 12.9898 + spanOffset) * 43758.5453;
+        const frac = seed - Math.floor(seed);
+        const topY = Math.round(minTopY + frac * (maxTopY - minTopY));
+        peaks.push({
+          x: i * segmentWidth,
+          width: segmentWidth + 38,
+          topY,
+        });
+      }
+      return peaks;
+    }
+
+    renderBackground(ctx, cameraX, time, theme = "ridge") {
+      const isIcefield = theme === "icefield";
+
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, CONFIG.HEIGHT);
+      if (isIcefield) {
+        skyGrad.addColorStop(0, "#020410");
+        skyGrad.addColorStop(0.4, "#0b1738");
+        skyGrad.addColorStop(0.78, "#142f5e");
+        skyGrad.addColorStop(1, "#081933");
+      } else {
+        skyGrad.addColorStop(0, "#020814");
+        skyGrad.addColorStop(0.45, "#071832");
+        skyGrad.addColorStop(0.82, "#0d294d");
+        skyGrad.addColorStop(1, "#07162a");
+      }
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+      for (const star of this.stars) {
+        const sx = Math.round((star.x - cameraX * 0.04 + CONFIG.WIDTH * 4) % CONFIG.WIDTH);
+        const twinkle = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(time * 1.8 + star.phase));
+        ctx.fillStyle = isIcefield
+          ? `rgba(175, 225, 255, ${twinkle.toFixed(2)})`
+          : `rgba(195, 240, 255, ${twinkle.toFixed(2)})`;
+        ctx.fillRect(sx, star.y, star.size, star.size);
+      }
+
+      this._renderAurora(ctx, cameraX, time, isIcefield);
+
+      if (isIcefield) {
+        this._renderRidge(ctx, this.alpinePeaks, cameraX * 0.12, "#091936", "#1a3c6e");
+        this._renderRidge(ctx, this.midSpires, cameraX * 0.28, "#0d254c", "#26598f");
+        this._renderIcefieldArches(ctx, cameraX * 0.36, time);
+      } else {
+        this._renderRidge(ctx, this.farPeaks, cameraX * 0.14, "#0a203d", "#13365e");
+        this._renderRidge(ctx, this.midSpires, cameraX * 0.32, "#0e2b4e", "#1c4d7a");
+        this._renderApertureMonoliths(ctx, cameraX * 0.38, time);
+      }
+    }
+
+    _renderAurora(ctx, cameraX, time, isIcefield) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const bandCount = isIcefield ? 4 : 3;
+      for (let b = 0; b < bandCount; b++) {
+        const baseY = (isIcefield ? 34 : 46) + b * 20;
+        for (let x = 0; x < CONFIG.WIDTH; x += 6) {
+          const wave =
+            Math.sin(x * 0.015 + time * (0.45 + b * 0.1) + cameraX * 0.002 + b) * 14 +
+            Math.cos(x * 0.032 - time * 0.3 + b * 2) * 7;
+          const height = 22 + Math.sin(x * 0.02 + time + b) * 10;
+          const y = Math.round(baseY + wave);
+          const alpha = 0.045 + (b === 1 ? 0.03 : 0.015);
+          if (isIcefield) {
+            ctx.fillStyle =
+              b % 2 === 0
+                ? `rgba(72, 210, 255, ${alpha})`
+                : `rgba(148, 120, 255, ${(alpha * 0.95).toFixed(3)})`;
+          } else {
+            ctx.fillStyle =
+              b % 2 === 0
+                ? `rgba(60, 215, 255, ${alpha})`
+                : `rgba(105, 245, 228, ${alpha})`;
+          }
+          ctx.fillRect(x, y, 6, Math.max(8, Math.round(height)));
+        }
+      }
+      ctx.restore();
+    }
+
+    _renderRidge(ctx, peaks, offsetX, bodyColor, highlightColor) {
+      for (const peak of peaks) {
+        const baseLeft = Math.round(peak.x - (offsetX % 960));
+        for (let wrap = -1; wrap <= 1; wrap++) {
+          const x = baseLeft + wrap * 960;
+          if (x + peak.width < -20 || x > CONFIG.WIDTH + 20) continue;
+
+          const midX = x + Math.round(peak.width * 0.5);
+          const rightX = x + peak.width;
+
+          ctx.fillStyle = bodyColor;
+          ctx.beginPath();
+          ctx.moveTo(x, CONFIG.HEIGHT);
+          ctx.lineTo(midX, peak.topY);
+          ctx.lineTo(rightX, CONFIG.HEIGHT);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = highlightColor;
+          ctx.beginPath();
+          ctx.moveTo(midX, peak.topY);
+          ctx.lineTo(midX - Math.round(peak.width * 0.16), peak.topY + 46);
+          ctx.lineTo(midX + 6, peak.topY + 62);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
+
+    _renderApertureMonoliths(ctx, offsetX, time) {
+      const positions = [180, 590, 1020];
+      for (let i = 0; i < positions.length; i++) {
+        const sx = Math.round(positions[i] - offsetX * 0.8);
+        if (sx < -60 || sx > CONFIG.WIDTH + 60) continue;
+
+        const baseY = 290;
+        const h = 95 + (i % 2) * 24;
+        const topY = baseY - h;
+
+        ctx.fillStyle = "#0b2442";
+        ctx.fillRect(sx, topY, 24, h + 80);
+        ctx.fillStyle = "#143c68";
+        ctx.fillRect(sx, topY, 4, h + 80);
+
+        const pulse = 0.55 + 0.45 * Math.sin(time * 2.2 + i * 1.4);
+        ctx.fillStyle = `rgba(92, 232, 255, ${(0.45 * pulse).toFixed(2)})`;
+        ctx.fillRect(sx + 10, topY + 14, 4, 34);
+        ctx.fillRect(sx + 8, topY + 54, 8, 2);
+      }
+    }
+
+    _renderIcefieldArches(ctx, offsetX, time) {
+      const positions = [140, 520, 920, 1340];
+      for (let i = 0; i < positions.length; i++) {
+        const sx = Math.round(positions[i] - offsetX * 0.75);
+        if (sx < -120 || sx > CONFIG.WIDTH + 120) continue;
+
+        ctx.fillStyle = "#0a2042";
+        ctx.fillRect(sx, 0, 26, 62 + (i % 2) * 18);
+        ctx.fillStyle = "#1c4b82";
+        ctx.fillRect(sx, 0, 5, 62 + (i % 2) * 18);
+
+        const pulse = 0.5 + 0.5 * Math.sin(time * 2.6 + i * 1.8);
+        ctx.fillStyle = `rgba(115, 220, 255, ${(0.25 * pulse).toFixed(2)})`;
+        ctx.fillRect(sx + 9, 10, 6, 26);
+      }
+    }
+
+    renderForegroundMist(ctx, time, theme = "ridge") {
+      const isIcefield = theme === "icefield";
+      const mistGrad = ctx.createLinearGradient(0, CONFIG.HEIGHT - 72, 0, CONFIG.HEIGHT);
+      mistGrad.addColorStop(0, "rgba(10, 32, 60, 0)");
+      mistGrad.addColorStop(0.65, isIcefield ? "rgba(24, 52, 104, 0.28)" : "rgba(18, 62, 102, 0.24)");
+      mistGrad.addColorStop(1, isIcefield ? "rgba(62, 140, 215, 0.4)" : "rgba(38, 128, 178, 0.34)");
+      ctx.fillStyle = mistGrad;
+      ctx.fillRect(0, CONFIG.HEIGHT - 72, CONFIG.WIDTH, 72);
+
+      const shift = Math.sin(time * (isIcefield ? 0.8 : 0.45)) * 22;
+      ctx.fillStyle = isIcefield ? "rgba(140, 230, 255, 0.08)" : "rgba(120, 235, 255, 0.05)";
+      ctx.fillRect(Math.round(shift), CONFIG.HEIGHT - 22, CONFIG.WIDTH, 10);
+    }
+  }
+
+  /**
+   * Frozen snow-capped platform with pixel-art ice facets and icicles.
+   */
+  class Platform {
+    constructor(x, y, width, height, variant = "ice") {
+      this.x = x;
+      this.y = y;
+      this.width = width;
+      this.height = height;
+      this.variant = variant;
+      this.deltaX = 0;
+      this.icicles = this._generateIcicles();
+    }
+
+    isSolid() {
+      return true;
+    }
+
+    _generateIcicles() {
+      const list = [];
+      for (let ix = 8; ix < this.width - 10; ix += 14) {
+        const seed = Math.abs(Math.sin((this.x + ix) * 0.37));
+        if (seed > 0.32) {
+          list.push({
+            offsetX: ix,
+            length: 5 + Math.floor(seed * 11),
+            width: seed > 0.72 ? 4 : 3,
+          });
+        }
+      }
+      return list;
+    }
+
+    render(ctx, cameraX) {
+      const sx = Math.round(this.x - cameraX);
+      if (sx + this.width < -16 || sx > CONFIG.WIDTH + 16) return;
+      const sy = Math.round(this.y);
+
+      for (const icicle of this.icicles) {
+        const ix = sx + icicle.offsetX;
+        const iy = sy + this.height;
+        ctx.fillStyle = "#2b73a3";
+        ctx.fillRect(ix, iy, icicle.width, Math.ceil(icicle.length * 0.55));
+        ctx.fillStyle = "#76e4ff";
+        ctx.fillRect(ix, iy, 1, icicle.length);
+      }
+
+      ctx.fillStyle = this.variant === "bridge" ? "#113558" : "#0b223f";
+      ctx.fillRect(sx, sy, this.width, this.height);
+
+      ctx.fillStyle = "#184975";
+      ctx.fillRect(sx + 1, sy + 5, this.width - 2, Math.max(4, this.height - 9));
+
+      ctx.fillStyle = "rgba(130, 236, 255, 0.16)";
+      for (let gx = 10; gx < this.width - 12; gx += 26) {
+        ctx.fillRect(sx + gx, sy + 7, 6, 3);
+        ctx.fillRect(sx + gx + 2, sy + 10, 4, 3);
+      }
+
+      ctx.fillStyle = "#b9f4ff";
+      ctx.fillRect(sx, sy, this.width, 4);
+      ctx.fillStyle = "#eefcff";
+      ctx.fillRect(sx + 1, sy, this.width - 2, 2);
+
+      ctx.fillStyle = "#7fe2ff";
+      for (let nx = 4; nx < this.width - 6; nx += 12) {
+        ctx.fillRect(sx + nx, sy + 4, 5, 2);
+      }
+
+      ctx.fillStyle = "#061529";
+      ctx.fillRect(sx, sy + this.height - 2, this.width, 2);
+      ctx.fillRect(sx, sy + 3, 1, this.height - 3);
+      ctx.fillRect(sx + this.width - 1, sy + 3, 1, this.height - 3);
+    }
+  }
+
+  /**
+   * Falling snow & ice chunk spawned when a cornice collapses.
+   */
+  class FallingIceHazard {
+    constructor(x, y, width, height, vx, vy) {
+      this.x = x;
+      this.y = y;
+      this.width = width;
+      this.height = height;
+      this.vx = vx;
+      this.vy = vy;
+      this.dead = false;
+    }
+
+    update(dt, solidPlatforms, particles) {
+      this.vy += CONFIG.ICE_HAZARD_GRAVITY * dt;
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+
+      if (this.y > CONFIG.WORLD_HEIGHT + 16) {
+        this.dead = true;
+        return;
+      }
+
+      for (const plat of solidPlatforms) {
+        if (!plat.isSolid()) continue;
+        if (
+          this.x < plat.x + plat.width &&
+          this.x + this.width > plat.x &&
+          this.y < plat.y + plat.height &&
+          this.y + this.height > plat.y
+        ) {
+          this.dead = true;
+          particles.spawnSnowBurst(
+            this.x + this.width * 0.5,
+            plat.y,
+            8,
+            75,
+            -55,
+            "#d9f9ff"
+          );
+          return;
+        }
+      }
+    }
+
+    overlapsPlayer(player) {
+      const pad = 2;
+      return (
+        player.x + pad < this.x + this.width &&
+        player.x + player.width - pad > this.x &&
+        player.y + pad < this.y + this.height &&
+        player.y + player.height - pad > this.y
+      );
+    }
+
+    render(ctx, cameraX) {
+      const sx = Math.round(this.x - cameraX);
+      if (sx + this.width < -12 || sx > CONFIG.WIDTH + 12) return;
+      const sy = Math.round(this.y);
+
+      ctx.fillStyle = "#8ce9ff";
+      ctx.fillRect(sx, sy, this.width, this.height);
+      ctx.fillStyle = "#eefcff";
+      ctx.fillRect(sx + 1, sy + 1, Math.max(2, this.width - 3), Math.max(2, this.height - 4));
+      ctx.fillStyle = "#2b73a3";
+      ctx.fillRect(sx, sy + this.height - 2, this.width, 2);
+    }
+  }
+
+  /**
+   * Snow cornice system: dormant in Level 1, moving/warning/collapsing hazards in Level 2.
+   */
+  class SnowCornice {
+    constructor(options) {
+      this.originX = options.x;
+      this.x = options.x;
+      this.y = options.y;
+      this.width = options.width;
+      this.height = options.height || 14;
+      this.active = Boolean(options.active);
+      this.kind = options.kind || "overhead";
+      this.moveRange = options.moveRange || 0;
+      this.moveSpeed = options.moveSpeed || 1.2;
+      this.phaseOffset = options.phaseOffset || 0;
+      this.cycleDuration = options.cycleDuration || 2.6;
+      this.warningDuration = options.warningDuration || 1.0;
+      this.reformDuration = options.reformDuration || 1.5;
+
+      this.reset();
+    }
+
+    reset() {
+      this.x = this.originX;
+      this.deltaX = 0;
+      this.motionTimer = 0;
+      this.state = "MOVING";
+      this.stateTimer = this.cycleDuration;
+      this.shakeOffset = 0;
+    }
+
+    isSolid() {
+      return this.kind === "platform" && this.state !== "COLLAPSED";
+    }
+
+    notifyPlayerStanding() {
+      if (this.active && this.kind === "platform" && this.state === "MOVING") {
+        this.state = "WARNING";
+        this.stateTimer = this.warningDuration;
+      }
+    }
+
+    update(dt, time, hazards, particles) {
+      this.deltaX = 0;
+      if (!this.active) return;
+
+      if (this.state !== "COLLAPSED" && this.moveRange > 0) {
+        const prevX = this.x;
+        this.motionTimer += dt;
+        this.x =
+          this.originX +
+          Math.sin(this.motionTimer * this.moveSpeed + this.phaseOffset) * this.moveRange;
+        this.deltaX = this.x - prevX;
+      }
+
+      if (this.state === "MOVING") {
+        if (this.kind === "overhead") {
+          this.stateTimer -= dt;
+          if (Math.random() < 0.08) {
+            particles.spawnSnowBurst(
+              this.x + Math.random() * this.width,
+              this.y + this.height,
+              1,
+              12,
+              15,
+              "#cceeff"
+            );
+          }
+          if (this.stateTimer <= 0) {
+            this.state = "WARNING";
+            this.stateTimer = this.warningDuration;
+          }
+        }
+      } else if (this.state === "WARNING") {
+        this.stateTimer -= dt;
+        this.shakeOffset = Math.round(Math.sin(time * 52) * 2);
+
+        if (Math.random() < 0.38) {
+          particles.spawnSnowBurst(
+            this.x + Math.random() * this.width,
+            this.y + this.height,
+            1,
+            24,
+            35,
+            "#ffd166"
+          );
+        }
+
+        if (this.stateTimer <= 0) {
+          this._collapse(hazards, particles);
+        }
+      } else if (this.state === "COLLAPSED") {
+        this.shakeOffset = 0;
+        this.stateTimer -= dt;
+        if (this.stateTimer <= 0) {
+          this.state = "MOVING";
+          this.stateTimer = this.cycleDuration;
+          particles.spawnSnowBurst(
+            this.x + this.width * 0.5,
+            this.y + this.height * 0.5,
+            8,
+            60,
+            -25,
+            "#a8f2ff"
+          );
+        }
+      }
+    }
+
+    _collapse(hazards, particles) {
+      this.state = "COLLAPSED";
+      this.stateTimer = this.reformDuration;
+      this.shakeOffset = 0;
+
+      const cx = this.x + this.width * 0.5;
+      particles.spawnSnowBurst(cx, this.y + this.height, 14, 95, 25, "#dff9ff");
+
+      if (this.kind === "overhead") {
+        hazards.push(new FallingIceHazard(cx - 5, this.y + this.height, 10, 14, 0, 72));
+        hazards.push(new FallingIceHazard(this.x + 4, this.y + this.height, 7, 10, -14, 52));
+        hazards.push(new FallingIceHazard(this.x + this.width - 11, this.y + this.height, 7, 10, 14, 52));
+      } else {
+        hazards.push(new FallingIceHazard(cx - 4, this.y + this.height, 8, 11, 0, 45));
+      }
+    }
+
+    render(ctx, cameraX, time) {
+      const sx = Math.round(this.x - cameraX) + this.shakeOffset;
+      if (sx + this.width < -24 || sx > CONFIG.WIDTH + 24) return;
+      const sy = Math.round(this.y);
+
+      if (!this.active) {
+        ctx.fillStyle = "#5cb4d9";
+        ctx.fillRect(sx, sy - 3, this.width, 4);
+        ctx.fillStyle = "#c9f5ff";
+        ctx.fillRect(sx + 2, sy - 4, this.width - 4, 2);
+        ctx.fillStyle = "#2b6f9b";
+        ctx.fillRect(sx + 4, sy + 1, Math.max(6, this.width - 10), 3);
+        return;
+      }
+
+      if (this.moveRange > 0) {
+        const trackLeft = Math.round(this.originX - this.moveRange - cameraX);
+        const trackWidth = this.width + this.moveRange * 2;
+        ctx.fillStyle = "rgba(92, 230, 255, 0.16)";
+        ctx.fillRect(trackLeft, sy + 2, trackWidth, 2);
+      }
+
+      if (this.state === "COLLAPSED") {
+        ctx.strokeStyle = "rgba(130, 235, 255, 0.3)";
+        ctx.setLineDash([3, 3]);
+        ctx.strokeRect(Math.round(this.x - cameraX), sy, this.width, this.height);
+        ctx.setLineDash([]);
+        return;
+      }
+
+      const isWarning = this.state === "WARNING";
+      const flash = isWarning && Math.sin(time * 26) > 0;
+
+      if (isWarning && this.kind === "overhead") {
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 194, 71, 0.42)";
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(sx + Math.round(this.width * 0.5), sy + this.height);
+        ctx.lineTo(sx + Math.round(this.width * 0.5), CONFIG.HEIGHT);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      ctx.fillStyle = flash ? "#ff9f43" : "#1d5b8c";
+      ctx.fillRect(sx, sy, this.width, this.height);
+
+      ctx.fillStyle = flash ? "#ffd8a8" : "#c7f5ff";
+      ctx.fillRect(sx, sy, this.width, 4);
+
+      if (isWarning) {
+        ctx.fillStyle = "#ff4f7b";
+        ctx.fillRect(sx + Math.round(this.width * 0.35), sy + 3, 2, this.height - 4);
+        ctx.fillRect(sx + Math.round(this.width * 0.65), sy + 2, 2, this.height - 3);
+
+        ctx.font = "bold 9px Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ffd166";
+        ctx.fillText("!", sx + Math.round(this.width * 0.5), sy - 4);
+        ctx.textAlign = "left";
+      } else {
+        ctx.fillStyle = "#76e4ff";
+        for (let ix = 4; ix < this.width - 6; ix += 10) {
+          ctx.fillRect(sx + ix, sy + this.height, 3, 5);
+        }
+      }
+    }
+  }
+
+  /**
+   * Glowing crystalline aperture beacon placed on glacier ledges for atmosphere.
+   */
+  class CrystalBeacon {
+    constructor(x, y, scale = 1) {
+      this.x = x;
+      this.y = y;
+      this.scale = scale;
+      this.phase = x * 0.05;
+    }
+
+    render(ctx, cameraX, time) {
+      const sx = Math.round(this.x - cameraX);
+      if (sx < -48 || sx > CONFIG.WIDTH + 48) return;
+      const sy = Math.round(this.y);
+      const pulse = 0.78 + 0.22 * Math.sin(time * 2.8 + this.phase);
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const radius = 30 * this.scale * pulse;
+      const grad = ctx.createRadialGradient(sx, sy - 10, 2, sx, sy - 10, radius);
+      grad.addColorStop(0, "rgba(130, 245, 255, 0.36)");
+      grad.addColorStop(0.5, "rgba(40, 195, 245, 0.14)");
+      grad.addColorStop(1, "rgba(40, 195, 245, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(sx, sy - 10, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      const h = Math.round(14 * this.scale);
+      ctx.fillStyle = "#1d7fb3";
+      ctx.fillRect(sx - 4, sy - h + 4, 8, h - 4);
+      ctx.fillStyle = "#5ee6ff";
+      ctx.fillRect(sx - 3, sy - h + 2, 6, h - 2);
+      ctx.fillStyle = "#d9fbff";
+      ctx.fillRect(sx - 1, sy - h, 2, h - 2);
+    }
+  }
+
+  /**
+   * Mechanical circular iris aperture with rotating shutter blades, glowing lock feedback, and light beams.
+   */
+  class ApertureSystem {
+    constructor(audio) {
+      this.audio = audio;
+      this.configure(LEVEL_CONFIGS[1]);
+    }
+
+    configure(levelCfg) {
+      this.exposureMax = levelCfg.exposureMax;
+      this.alignTolerance = (levelCfg.alignToleranceDeg * Math.PI) / 180;
+      this.shutterTier = levelCfg.shutterTier;
+      this.bladeCount = this.shutterTier === 2 ? 10 : 8;
+      this.reset();
+    }
+
+    reset() {
+      this.angle = -Math.PI * 0.5;
+      this.targetLightAngle = -Math.PI * 0.33;
+      this.openAmount = 0.22;
+      this.bladeRotation = 0;
+      this.innerBladeRotation = 0;
+      this.exposureRemaining = this.exposureMax;
+      this.fToggled = false;
+      this.lightActive = false;
+      this.isAligned = false;
+      this.angleDiff = 0;
+      this.hasActiveTarget = false;
+      this.aimMode = "keyboard";
+      this.lockFlashTimer = 0;
+    }
+
+    getCenter(player) {
+      return {
+        x: player.x + player.width * 0.5,
+        y: player.y + 10,
+      };
+    }
+
+    update(dt, input, player, cameraX, targetSilhouette) {
+      const center = this.getCenter(player);
+      const prevAngle = this.angle;
+      const wasAligned = this.isAligned;
+      const wasLightActive = this.lightActive;
+
+      if (targetSilhouette) {
+        this.targetLightAngle = targetSilhouette.lightAngle;
+        this.hasActiveTarget = true;
+      } else {
+        this.hasActiveTarget = false;
+      }
+
+      const rotAxis = input.getApertureAxis();
+      if (rotAxis !== 0) {
+        this.aimMode = "keyboard";
+        this.angle = normalizeAngle(this.angle + rotAxis * CONFIG.APERTURE_ROT_SPEED * dt);
+      } else if (input.mouse.inCanvas && input.mouse.movedThisFrame) {
+        this.aimMode = "mouse";
+      }
+
+      if (this.aimMode === "mouse" && input.mouse.inCanvas) {
+        const mouseWorldX = input.mouse.x + cameraX;
+        const mouseWorldY = input.mouse.y;
+        const dx = mouseWorldX - center.x;
+        const dy = mouseWorldY - center.y;
+        if (Math.hypot(dx, dy) > 4) {
+          this.angle = Math.atan2(dy, dx);
+        }
+      }
+
+      if (Math.abs(normalizeAngle(this.angle - prevAngle)) > 0.035 && this.audio) {
+        this.audio.playApertureTick();
+      }
+
+      if (input.wasPressed("KeyF")) {
+        this.fToggled = !this.fToggled;
+      }
+
+      const wantsLight = this.fToggled || input.mouse.isDown;
+      if (wantsLight && this.exposureRemaining > 0) {
+        this.lightActive = true;
+        this.exposureRemaining = Math.max(0, this.exposureRemaining - dt);
+        if (this.exposureRemaining <= 0) {
+          this.fToggled = false;
+          this.lightActive = false;
+        }
+      } else {
+        this.lightActive = false;
+      }
+
+      if (this.lightActive !== wasLightActive && this.audio) {
+        this.audio.playShutter(this.lightActive);
+      }
+
+      this.angleDiff = normalizeAngle(this.angle - this.targetLightAngle);
+      this.isAligned = Math.abs(this.angleDiff) <= this.alignTolerance;
+
+      if (!wasAligned && this.isAligned) {
+        this.lockFlashTimer = 0.35;
+        if (this.audio) this.audio.playAlignmentLock();
+      }
+      this.lockFlashTimer = Math.max(0, this.lockFlashTimer - dt);
+
+      const desiredOpen = this.lightActive ? 1.0 : this.isAligned ? 0.44 : 0.18;
+      this.openAmount += (desiredOpen - this.openAmount) * Math.min(1, dt * 14);
+      this.bladeRotation = this.angle * 0.65 + (1 - this.openAmount) * 0.55;
+      this.innerBladeRotation = -this.angle * 1.15 - (1 - this.openAmount) * 0.45;
+    }
+
+    closeShutter() {
+      this.fToggled = false;
+      this.lightActive = false;
+    }
+
+    render(ctx, cameraX, player, time) {
+      const center = this.getCenter(player);
+      const sx = Math.round(center.x - cameraX);
+      const sy = Math.round(center.y);
+      const outerRadius = this.shutterTier === 2 ? 26 : 24;
+      const innerRadius = Math.max(4, Math.round(5 + this.openAmount * 13));
+
+      // Glowing ambient halo around mechanical aperture
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const glowR = this.isAligned ? outerRadius + 12 : outerRadius + 6;
+      const haloGrad = ctx.createRadialGradient(sx, sy, 4, sx, sy, glowR);
+      haloGrad.addColorStop(
+        0,
+        this.isAligned ? "rgba(110, 255, 200, 0.22)" : "rgba(82, 220, 255, 0.12)"
+      );
+      haloGrad.addColorStop(1, "rgba(82, 220, 255, 0)");
+      ctx.fillStyle = haloGrad;
+      ctx.beginPath();
+      ctx.arc(sx, sy, glowR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Active animated volumetric light beam
+      if (this.lightActive) {
+        const beamLen = 122;
+        const spread = this.shutterTier === 2 ? 0.17 : 0.22;
+        const grad = ctx.createRadialGradient(sx, sy, 4, sx, sy, beamLen);
+        if (this.isAligned) {
+          grad.addColorStop(0, "rgba(165, 255, 235, 0.62)");
+          grad.addColorStop(0.55, "rgba(82, 235, 255, 0.28)");
+          grad.addColorStop(1, "rgba(82, 235, 255, 0)");
+        } else {
+          grad.addColorStop(0, "rgba(255, 200, 110, 0.36)");
+          grad.addColorStop(0.6, "rgba(255, 165, 80, 0.12)");
+          grad.addColorStop(1, "rgba(255, 165, 80, 0)");
+        }
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.arc(sx, sy, beamLen, this.angle - spread, this.angle + spread);
+        ctx.closePath();
+        ctx.fill();
+
+        // Animated light caustic ray streaks inside active cone
+        ctx.strokeStyle = this.isAligned
+          ? "rgba(180, 255, 240, 0.38)"
+          : "rgba(255, 220, 150, 0.24)";
+        ctx.lineWidth = 1;
+        for (let r = -1; r <= 1; r++) {
+          const rayA = this.angle + r * spread * 0.48;
+          const pulseLen = 78 + Math.sin(time * 9 + r * 2) * 18;
+          ctx.beginPath();
+          ctx.moveTo(sx + Math.cos(rayA) * 8, sy + Math.sin(rayA) * 8);
+          ctx.lineTo(sx + Math.cos(rayA) * pulseLen, sy + Math.sin(rayA) * pulseLen);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(sx, sy);
+
+      ctx.strokeStyle = "rgba(8, 28, 52, 0.85)";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, outerRadius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let i = 0; i < 12; i++) {
+        const tickAngle = (i * Math.PI * 2) / 12;
+        const r1 = outerRadius - 2;
+        const r2 = outerRadius + 2;
+        ctx.strokeStyle = "rgba(120, 224, 255, 0.45)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(tickAngle) * r1, Math.sin(tickAngle) * r1);
+        ctx.lineTo(Math.cos(tickAngle) * r2, Math.sin(tickAngle) * r2);
+        ctx.stroke();
+      }
+
+      for (let b = 0; b < this.bladeCount; b++) {
+        const baseA = this.bladeRotation + (b * Math.PI * 2) / this.bladeCount;
+        const nextA = baseA + (Math.PI * 2) / this.bladeCount;
+        const midA = (baseA + nextA) * 0.5 + (1 - this.openAmount) * 0.34;
+
+        ctx.fillStyle = b % 2 === 0 ? "rgba(19, 64, 102, 0.72)" : "rgba(14, 48, 82, 0.72)";
+        ctx.strokeStyle = this.isAligned
+          ? "rgba(110, 255, 200, 0.84)"
+          : "rgba(92, 230, 255, 0.54)";
+        ctx.lineWidth = 1;
+
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(baseA) * outerRadius, Math.sin(baseA) * outerRadius);
+        ctx.lineTo(Math.cos(nextA) * outerRadius, Math.sin(nextA) * outerRadius);
+        ctx.lineTo(Math.cos(midA) * innerRadius, Math.sin(midA) * innerRadius);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      if (this.shutterTier === 2) {
+        const subRadius = outerRadius - 7;
+        const subInner = Math.max(3, innerRadius - 2);
+        const subCount = 6;
+        for (let b = 0; b < subCount; b++) {
+          const baseA = this.innerBladeRotation + (b * Math.PI * 2) / subCount;
+          const nextA = baseA + (Math.PI * 2) / subCount;
+          const midA = (baseA + nextA) * 0.5 - (1 - this.openAmount) * 0.3;
+
+          ctx.strokeStyle = this.isAligned
+            ? "rgba(180, 255, 235, 0.92)"
+            : "rgba(148, 175, 255, 0.65)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(baseA) * subRadius, Math.sin(baseA) * subRadius);
+          ctx.lineTo(Math.cos(midA) * subInner, Math.sin(midA) * subInner);
+          ctx.lineTo(Math.cos(nextA) * subRadius, Math.sin(nextA) * subRadius);
+          ctx.stroke();
+        }
+      }
+
+      if (this.hasActiveTarget) {
+        const pulse = 0.7 + 0.3 * Math.sin(time * 5);
+        ctx.strokeStyle = `rgba(255, 225, 130, ${(0.88 * pulse).toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(
+          0,
+          0,
+          outerRadius + 4,
+          this.targetLightAngle - this.alignTolerance,
+          this.targetLightAngle + this.alignTolerance
+        );
+        ctx.stroke();
+
+        const tx = Math.cos(this.targetLightAngle) * (outerRadius + 8);
+        const ty = Math.sin(this.targetLightAngle) * (outerRadius + 8);
+        ctx.fillStyle = "#ffe58f";
+        ctx.fillRect(Math.round(tx - 2), Math.round(ty - 2), 4, 4);
+      }
+
+      const pointerColor = this.isAligned
+        ? "#6effc8"
+        : Math.abs(this.angleDiff) <= this.alignTolerance * 2
+          ? "#ffd166"
+          : "#5ce6ff";
+      const px1 = Math.cos(this.angle) * (innerRadius + 1);
+      const py1 = Math.sin(this.angle) * (innerRadius + 1);
+      const px2 = Math.cos(this.angle) * (outerRadius + 6);
+      const py2 = Math.sin(this.angle) * (outerRadius + 6);
+      ctx.strokeStyle = pointerColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(px1, py1);
+      ctx.lineTo(px2, py2);
+      ctx.stroke();
+
+      if (this.isAligned) {
+        ctx.strokeStyle = "rgba(110, 255, 200, 0.88)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, outerRadius + 1, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Lock snap flash ring
+      if (this.lockFlashTimer > 0) {
+        const p = 1 - this.lockFlashTimer / 0.35;
+        ctx.strokeStyle = `rgba(155, 255, 225, ${(1 - p).toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, outerRadius + 4 + p * 12, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Frozen silhouette target requiring precise aperture alignment + active light exposure.
+   */
+  class SilhouetteTarget {
+    constructor(id, x, y, lightAngleDeg, captureDuration = 1.15) {
+      this.id = id;
+      this.x = x;
+      this.y = y;
+      this.lightAngle = (lightAngleDeg * Math.PI) / 180;
+      this.captureDuration = captureDuration;
+      this.reset();
+    }
+
+    reset() {
+      this.captureProgress = 0;
+      this.captured = false;
+      this.captureFlashTimer = 0;
+    }
+
+    getCenter() {
+      return { x: this.x, y: this.y - 22 };
+    }
+
+    isPlayerInRange(player) {
+      const pcx = player.x + player.width * 0.5;
+      const pcy = player.y + player.height * 0.5;
+      const tc = this.getCenter();
+      return Math.hypot(pcx - tc.x, pcy - tc.y) <= CONFIG.SILHOUETTE_RANGE;
+    }
+
+    update(dt, player, aperture, particles) {
+      this.captureFlashTimer = Math.max(0, this.captureFlashTimer - dt);
+      if (this.captured) return false;
+
+      const inRange = this.isPlayerInRange(player);
+      if (inRange && aperture.isAligned && aperture.lightActive) {
+        this.captureProgress = Math.min(1, this.captureProgress + dt / this.captureDuration);
+
+        if (Math.random() < 0.45) {
+          const tc = this.getCenter();
+          particles.spawnSnowBurst(
+            tc.x + (Math.random() - 0.5) * 18,
+            tc.y + (Math.random() - 0.5) * 20,
+            1,
+            24,
+            -30,
+            "#7bffdf"
+          );
+        }
+
+        if (this.captureProgress >= 1) {
+          this.captured = true;
+          this.captureFlashTimer = 1.25;
+          const tc = this.getCenter();
+          particles.spawnLightPulse(tc.x, tc.y, "#8cffda");
+          particles.spawnSnowBurst(tc.x, tc.y, 18, 120, -90, "#9effea");
+          particles.spawnFloatingText(tc.x, tc.y - 26, "SILHOUETTE CAPTURED!", "#8cffda");
+          return true;
+        }
+      } else if (this.captureProgress > 0 && !this.captured) {
+        this.captureProgress = Math.max(0, this.captureProgress - dt * 0.18);
+      }
+
+      return false;
+    }
+
+    render(ctx, cameraX, player, aperture, time) {
+      const sx = Math.round(this.x - cameraX);
+      if (sx < -140 || sx > CONFIG.WIDTH + 140) return;
+      const sy = Math.round(this.y);
+      const centerY = sy - 22;
+
+      const dirX = Math.cos(this.lightAngle);
+      const dirY = Math.sin(this.lightAngle);
+      const shaftLen = 175;
+      const topX = sx + dirX * shaftLen;
+      const topY = centerY + dirY * shaftLen;
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const shaftGrad = ctx.createLinearGradient(topX, topY, sx, centerY);
+      if (this.captured) {
+        shaftGrad.addColorStop(0, "rgba(110, 255, 200, 0.04)");
+        shaftGrad.addColorStop(1, "rgba(110, 255, 200, 0.24)");
+      } else {
+        shaftGrad.addColorStop(0, "rgba(255, 230, 145, 0.03)");
+        shaftGrad.addColorStop(0.7, "rgba(130, 238, 255, 0.14)");
+        shaftGrad.addColorStop(1, "rgba(130, 238, 255, 0.28)");
+      }
+      ctx.strokeStyle = shaftGrad;
+      ctx.lineWidth = 14 + Math.sin(time * 3.2) * 2;
+      ctx.beginPath();
+      ctx.moveTo(topX, topY);
+      ctx.lineTo(sx, centerY);
+      ctx.stroke();
+
+      for (let i = 0; i < 4; i++) {
+        const t = (time * 0.55 + i * 0.25) % 1;
+        const px = topX + (sx - topX) * t;
+        const py = topY + (centerY - topY) * t;
+        ctx.fillStyle = this.captured ? "rgba(135, 255, 215, 0.7)" : "rgba(255, 232, 160, 0.85)";
+        ctx.fillRect(Math.round(px - 1), Math.round(py - 1), 2, 2);
+      }
+      ctx.restore();
+
+      ctx.fillStyle = "#0e2c4f";
+      ctx.fillRect(sx - 12, sy - 40, 24, 40);
+      ctx.fillStyle = "#1a4d7d";
+      ctx.fillRect(sx - 10, sy - 38, 20, 36);
+      ctx.fillStyle = this.captured ? "rgba(110, 255, 205, 0.28)" : "rgba(92, 230, 255, 0.16)";
+      ctx.fillRect(sx - 8, sy - 36, 16, 32);
+
+      ctx.fillStyle = this.captured ? "#b5ffea" : "#061426";
+      ctx.fillRect(sx - 3, sy - 33, 6, 6);
+      ctx.fillRect(sx - 4, sy - 26, 8, 12);
+      ctx.fillRect(sx - 4, sy - 14, 3, 9);
+      ctx.fillRect(sx + 1, sy - 14, 3, 9);
+
+      ctx.fillStyle = this.captured ? "#ffffff" : "#4cd9ff";
+      ctx.fillRect(sx - 1, sy - 31, 2, 2);
+
+      // Resonance capture beam with animated energy packets
+      const inRange = this.isPlayerInRange(player);
+      if (!this.captured && inRange && aperture.isAligned && aperture.lightActive) {
+        const ac = aperture.getCenter(player);
+        const ax = Math.round(ac.x - cameraX);
+        const ay = Math.round(ac.y);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.strokeStyle = "rgba(120, 255, 220, 0.85)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(sx, centerY);
+        ctx.stroke();
+
+        for (let p = 0; p < 3; p++) {
+          const pt = (time * 2.4 + p * 0.33) % 1;
+          const bx = ax + (sx - ax) * pt;
+          const by = ay + (centerY - ay) * pt;
+          ctx.fillStyle = "#eafffa";
+          ctx.fillRect(Math.round(bx - 1), Math.round(by - 1), 3, 3);
+        }
+        ctx.restore();
+      }
+
+      if (!this.captured && inRange) {
+        ctx.strokeStyle = "rgba(92, 230, 255, 0.28)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sx, centerY, 20, 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (this.captureProgress > 0) {
+          ctx.strokeStyle = "#6effc8";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(
+            sx,
+            centerY,
+            20,
+            -Math.PI * 0.5,
+            -Math.PI * 0.5 + Math.PI * 2 * this.captureProgress
+          );
+          ctx.stroke();
+        }
+      }
+
+      if (this.captureFlashTimer > 0) {
+        const a = Math.min(1, this.captureFlashTimer);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.strokeStyle = `rgba(140, 255, 220, ${a.toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sx, centerY, 22 + (1.25 - this.captureFlashTimer) * 24, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  /**
+   * Records player path history and spawns a hazardous delayed shadow 3.0 seconds behind with afterimages.
+   */
+  class ShadowSystem {
+    constructor() {
+      this.reset();
+    }
+
+    reset() {
+      this.history = [];
+      this.trailGhosts = [];
+      this.ghostTimer = 0;
+      this.active = false;
+      this.x = 0;
+      this.y = 0;
+      this.facing = 1;
+      this.animState = "idle";
+      this.animTimer = 0;
+      this.width = 14;
+      this.height = 24;
+      this.distanceToPlayer = Infinity;
+      this.warningLevel = "FORMING";
+      this.timeUntilSpawn = CONFIG.SHADOW_DELAY;
+    }
+
+    update(dt, elapsedTime, player) {
+      this.history.push({
+        t: elapsedTime,
+        x: player.x,
+        y: player.y,
+        facing: player.facing,
+        animState: player.animState,
+        animTimer: player.animTimer,
+      });
+
+      const pruneBefore = elapsedTime - (CONFIG.SHADOW_DELAY + 1.5);
+      while (this.history.length > 2 && this.history[1].t < pruneBefore) {
+        this.history.shift();
+      }
+
+      if (elapsedTime < CONFIG.SHADOW_DELAY) {
+        this.active = false;
+        this.timeUntilSpawn = Math.max(0, CONFIG.SHADOW_DELAY - elapsedTime);
+        this.warningLevel = "FORMING";
+        this.distanceToPlayer = Infinity;
+        if (this.history.length > 0) {
+          this.x = this.history[0].x;
+          this.y = this.history[0].y;
+        }
+        return;
+      }
+
+      this.active = true;
+      this.timeUntilSpawn = 0;
+      const targetTime = elapsedTime - CONFIG.SHADOW_DELAY;
+
+      let prev = this.history[0];
+      let next = this.history[this.history.length - 1];
+      for (let i = 0; i < this.history.length - 1; i++) {
+        if (this.history[i].t <= targetTime && this.history[i + 1].t >= targetTime) {
+          prev = this.history[i];
+          next = this.history[i + 1];
+          break;
+        }
+      }
+
+      const span = next.t - prev.t;
+      const alpha = span > 0.0001 ? Math.max(0, Math.min(1, (targetTime - prev.t) / span)) : 0;
+      this.x = prev.x + (next.x - prev.x) * alpha;
+      this.y = prev.y + (next.y - prev.y) * alpha;
+      this.facing = alpha > 0.5 ? next.facing : prev.facing;
+      this.animState = alpha > 0.5 ? next.animState : prev.animState;
+      this.animTimer = prev.animTimer + (next.animTimer - prev.animTimer) * alpha;
+
+      // Record dark afterimages behind the active shadow
+      this.ghostTimer += dt;
+      if (this.ghostTimer >= 0.07) {
+        this.ghostTimer = 0;
+        this.trailGhosts.push({ x: this.x, y: this.y, life: 0.28, maxLife: 0.28 });
+        if (this.trailGhosts.length > 5) {
+          this.trailGhosts.shift();
+        }
+      }
+      for (let i = this.trailGhosts.length - 1; i >= 0; i--) {
+        this.trailGhosts[i].life -= dt;
+        if (this.trailGhosts[i].life <= 0) {
+          this.trailGhosts.splice(i, 1);
+        }
+      }
+
+      const pcx = player.x + player.width * 0.5;
+      const pcy = player.y + player.height * 0.5;
+      const scx = this.x + this.width * 0.5;
+      const scy = this.y + this.height * 0.5;
+      this.distanceToPlayer = Math.hypot(pcx - scx, pcy - scy);
+
+      if (this.distanceToPlayer <= CONFIG.SHADOW_DANGER_DIST) {
+        this.warningLevel = "DANGER";
+      } else if (this.distanceToPlayer <= CONFIG.SHADOW_WARN_DIST) {
+        this.warningLevel = "APPROACHING";
+      } else {
+        this.warningLevel = "CLEAR";
+      }
+    }
+
+    checkCollision(player) {
+      if (!this.active) return false;
+      const pad = 2;
+      return (
+        player.x + pad < this.x + this.width - pad &&
+        player.x + player.width - pad > this.x + pad &&
+        player.y + pad < this.y + this.height - pad &&
+        player.y + player.height - pad > this.y + pad
+      );
+    }
+
+    render(ctx, cameraX, time) {
+      const drawX = Math.round(this.x - cameraX);
+      const drawY = Math.round(this.y);
+      const centerX = drawX + Math.floor(this.width * 0.5);
+
+      if (!this.active) {
+        if (drawX < -32 || drawX > CONFIG.WIDTH + 32) return;
+        const progress = 1 - this.timeUntilSpawn / CONFIG.SHADOW_DELAY;
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 92, 130, 0.65)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(centerX, drawY + 12, 11, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * progress);
+        ctx.stroke();
+
+        ctx.fillStyle = "rgba(20, 12, 38, 0.55)";
+        ctx.fillRect(centerX - 4, drawY + 6, 8, 12);
+        ctx.restore();
+        return;
+      }
+
+      // Render fading afterimage ghosts
+      for (const ghost of this.trailGhosts) {
+        const gx = Math.round(ghost.x - cameraX);
+        if (gx < -24 || gx > CONFIG.WIDTH + 24) continue;
+        const ga = (ghost.life / ghost.maxLife) * 0.3;
+        ctx.fillStyle = `rgba(120, 28, 72, ${ga.toFixed(2)})`;
+        ctx.fillRect(gx + 2, Math.round(ghost.y) + 2, 10, 20);
+      }
+
+      if (drawX < -40 || drawX > CONFIG.WIDTH + 40) return;
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const auraGrad = ctx.createRadialGradient(centerX, drawY + 11, 2, centerX, drawY + 11, 22);
+      auraGrad.addColorStop(0, "rgba(255, 70, 115, 0.36)");
+      auraGrad.addColorStop(0.6, "rgba(130, 40, 180, 0.16)");
+      auraGrad.addColorStop(1, "rgba(130, 40, 180, 0)");
+      ctx.fillStyle = auraGrad;
+      ctx.beginPath();
+      ctx.arc(centerX, drawY + 11, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      const runCycle = Math.floor(this.animTimer * 10) % 4;
+      const bobY =
+        this.animState === "idle"
+          ? (Math.sin(time * 4) > 0.4 ? 1 : 0)
+          : this.animState === "run"
+            ? (runCycle % 2 === 1 ? -1 : 0)
+            : 0;
+
+      ctx.save();
+      ctx.translate(centerX, drawY + this.height);
+      ctx.scale(this.facing, 1);
+
+      const top = -this.height + bobY;
+
+      const scarfWave = Math.round(Math.sin(this.animTimer * 12) * 1.5);
+      ctx.fillStyle = "#6c1d45";
+      ctx.fillRect(-9, top + 8, 5, 3);
+      ctx.fillRect(-12, top + 9 + scarfWave, 4, 2);
+
+      ctx.fillStyle = "#080614";
+      ctx.fillRect(-4, -6, 3, 6);
+      ctx.fillRect(1, -6, 3, 6);
+      ctx.fillRect(-5, top + 8, 10, 10);
+      ctx.fillRect(-5, top, 10, 9);
+
+      ctx.fillStyle = "#ff4f7b";
+      ctx.fillRect(-5, top, 1, 18);
+      ctx.fillRect(1, top + 3, 4, 2);
+      ctx.fillStyle = "#ffd6e0";
+      ctx.fillRect(2, top + 3, 2, 1);
+
+      ctx.restore();
+    }
+
+    renderProximityWarning(ctx, cameraX, time) {
+      if (!this.active || (this.warningLevel !== "APPROACHING" && this.warningLevel !== "DANGER")) {
+        return;
+      }
+
+      const pulse = 0.5 + 0.5 * Math.sin(time * (this.warningLevel === "DANGER" ? 14 : 7));
+      const alpha = this.warningLevel === "DANGER" ? 0.24 * pulse : 0.1 * pulse;
+      ctx.fillStyle = `rgba(255, 56, 96, ${alpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, 10, CONFIG.HEIGHT);
+      ctx.fillRect(CONFIG.WIDTH - 10, 0, 10, CONFIG.HEIGHT);
+
+      const sx = Math.round(this.x - cameraX);
+      if (sx < 0 || sx > CONFIG.WIDTH) {
+        const edgeX = sx < 0 ? 18 : CONFIG.WIDTH - 18;
+        const edgeY = Math.max(66, Math.min(CONFIG.HEIGHT - 24, Math.round(this.y + 10)));
+        ctx.fillStyle = this.warningLevel === "DANGER" ? "#ff5c7f" : "#ffd166";
+        ctx.font = "bold 9px Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(sx < 0 ? "< SHADOW" : "SHADOW >", edgeX + (sx < 0 ? 18 : -18), edgeY);
+        ctx.textAlign = "left";
+      }
+    }
+  }
+
+  /**
+   * Exit Aperture Portal: unlocks once all level silhouettes are captured.
+   */
+  class ExitPortal {
+    constructor(x, y) {
+      this.x = x;
+      this.y = y;
+      this.width = 28;
+      this.height = 44;
+      this.unlocked = false;
+    }
+
+    checkPlayerReached(player) {
+      if (!this.unlocked) return false;
+      const left = this.x - this.width * 0.5;
+      const top = this.y - this.height;
+      return (
+        player.x < left + this.width &&
+        player.x + player.width > left &&
+        player.y < top + this.height &&
+        player.y + player.height > top
+      );
+    }
+
+    render(ctx, cameraX, time) {
+      const sx = Math.round(this.x - cameraX);
+      if (sx < -60 || sx > CONFIG.WIDTH + 60) return;
+      const sy = Math.round(this.y);
+      const cy = sy - 24;
+
+      ctx.fillStyle = "#0e294a";
+      ctx.fillRect(sx - 18, sy - 46, 6, 46);
+      ctx.fillRect(sx + 12, sy - 46, 6, 46);
+      ctx.fillRect(sx - 20, sy - 50, 40, 6);
+
+      if (this.unlocked) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const grad = ctx.createRadialGradient(sx, cy, 2, sx, cy, 32);
+        grad.addColorStop(0, "rgba(210, 255, 245, 0.88)");
+        grad.addColorStop(0.5, "rgba(72, 232, 255, 0.44)");
+        grad.addColorStop(1, "rgba(72, 232, 255, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(sx, cy, 32, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.strokeStyle = "#8cffda";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sx, cy, 13, time * 2.5, time * 2.5 + Math.PI * 1.4);
+        ctx.stroke();
+
+        ctx.fillStyle = "#d9fff5";
+        ctx.beginPath();
+        ctx.arc(sx, cy, 5 + Math.sin(time * 5) * 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = "rgba(92, 160, 210, 0.4)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(sx, cy, 12, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+  }
+
+  /**
+   * Playable explorer character with fluid animations, multi-segment scarf, and moving-platform tracking.
+   */
+  class Player {
+    constructor(spawnX, spawnY, audio) {
+      this.audio = audio;
+      this.spawnX = spawnX;
+      this.spawnY = spawnY;
+      this.width = 14;
+      this.height = 24;
+      this.worldWidth = 1600;
+      this.reset();
+    }
+
+    setSpawn(x, y, worldWidth) {
+      this.spawnX = x;
+      this.spawnY = y;
+      this.worldWidth = worldWidth;
+      this.reset();
+    }
+
+    reset() {
+      this.x = this.spawnX;
+      this.y = this.spawnY;
+      this.vx = 0;
+      this.vy = 0;
+      this.facing = 1;
+      this.onGround = true;
+      this.standingPlatform = null;
+      this.coyoteTimer = CONFIG.COYOTE_TIME;
+      this.jumpBufferTimer = 0;
+      this.animState = "idle";
+      this.animTimer = 0;
+      this.stepParticleTimer = 0;
+      this.landSquashTimer = 0;
+      this.fellInCrevasse = false;
+    }
+
+    update(dt, input, solidPlatforms, particles) {
+      const wasOnGround = this.onGround;
+
+      if (this.onGround && this.standingPlatform && this.standingPlatform.isSolid()) {
+        this.x += this.standingPlatform.deltaX || 0;
+      }
+
+      const moveInput = input.getHorizontalAxis();
+      if (moveInput !== 0) {
+        this.facing = moveInput;
+      }
+
+      const accel = this.onGround ? CONFIG.GROUND_ACCEL : CONFIG.AIR_ACCEL;
+      const drag = this.onGround ? CONFIG.GROUND_FRICTION : CONFIG.AIR_DRAG;
+
+      if (moveInput !== 0) {
+        this.vx += moveInput * accel * dt;
+        if (Math.abs(this.vx) > CONFIG.MOVE_SPEED) {
+          this.vx = Math.sign(this.vx) * CONFIG.MOVE_SPEED;
+        }
+      } else {
+        const drop = drag * dt;
+        if (Math.abs(this.vx) <= drop) {
+          this.vx = 0;
+        } else {
+          this.vx -= Math.sign(this.vx) * drop;
+        }
+      }
+
+      if (this.onGround) {
+        this.coyoteTimer = CONFIG.COYOTE_TIME;
+      } else {
+        this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+      }
+
+      if (input.wasPressed("Space")) {
+        this.jumpBufferTimer = CONFIG.JUMP_BUFFER_TIME;
+      } else {
+        this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
+      }
+
+      if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
+        this.vy = CONFIG.JUMP_VELOCITY;
+        this.onGround = false;
+        this.standingPlatform = null;
+        this.coyoteTimer = 0;
+        this.jumpBufferTimer = 0;
+        particles.spawnSnowBurst(this.x + this.width * 0.5, this.y + this.height, 9, 80, -70);
+        if (this.audio) this.audio.playJump();
+      }
+
+      if (input.wasReleased("Space") && this.vy < -90) {
+        this.vy *= CONFIG.JUMP_CUT_MULTIPLIER;
+      }
+
+      this.vy = Math.min(CONFIG.MAX_FALL_SPEED, this.vy + CONFIG.GRAVITY * dt);
+
+      this.x += this.vx * dt;
+      if (this.x < 8) {
+        this.x = 8;
+        this.vx = 0;
+      } else if (this.x + this.width > this.worldWidth - 8) {
+        this.x = this.worldWidth - 8 - this.width;
+        this.vx = 0;
+      }
+
+      for (const plat of solidPlatforms) {
+        if (!plat.isSolid()) continue;
+        if (this._overlaps(plat)) {
+          if (this.vx > 0) {
+            this.x = plat.x - this.width;
+          } else if (this.vx < 0) {
+            this.x = plat.x + plat.width;
+          }
+          this.vx = 0;
+        }
+      }
+
+      this.y += this.vy * dt;
+      this.onGround = false;
+      this.standingPlatform = null;
+
+      for (const plat of solidPlatforms) {
+        if (!plat.isSolid()) continue;
+        if (this._overlaps(plat)) {
+          if (this.vy > 0) {
+            this.y = plat.y - this.height;
+            this.vy = 0;
+            this.onGround = true;
+            this.standingPlatform = plat;
+            if (typeof plat.notifyPlayerStanding === "function") {
+              plat.notifyPlayerStanding();
+            }
+          } else if (this.vy < 0) {
+            this.y = plat.y + plat.height;
+            this.vy = 0;
+          }
+        }
+      }
+
+      if (!wasOnGround && this.onGround) {
+        this.landSquashTimer = 0.1;
+        particles.spawnSnowBurst(this.x + this.width * 0.5, this.y + this.height, 7, 70, -45);
+        if (this.audio) this.audio.playLand();
+      }
+
+      if (this.y > CONFIG.WORLD_HEIGHT + 36) {
+        this.fellInCrevasse = true;
+      }
+
+      if (this.onGround && Math.abs(this.vx) > 55) {
+        this.stepParticleTimer -= dt;
+        if (this.stepParticleTimer <= 0) {
+          this.stepParticleTimer = 0.14;
+          particles.spawnSnowBurst(this.x + this.width * 0.5, this.y + this.height, 2, 30, -35);
+        }
+      } else {
+        this.stepParticleTimer = 0.04;
+      }
+
+      this.landSquashTimer = Math.max(0, this.landSquashTimer - dt);
+      this._updateAnimation(dt);
+    }
+
+    _overlaps(rect) {
+      return (
+        this.x < rect.x + rect.width &&
+        this.x + this.width > rect.x &&
+        this.y < rect.y + rect.height &&
+        this.y + this.height > rect.y
+      );
+    }
+
+    _updateAnimation(dt) {
+      this.animTimer += dt;
+      if (!this.onGround) {
+        this.animState = this.vy < 0 ? "jump" : "fall";
+      } else if (Math.abs(this.vx) > 16) {
+        this.animState = "run";
+      } else {
+        this.animState = "idle";
+      }
+    }
+
+    render(ctx, cameraX, time) {
+      const drawX = Math.round(this.x - cameraX);
+      const drawY = Math.round(this.y);
+      const centerX = drawX + Math.floor(this.width * 0.5);
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const auraGrad = ctx.createRadialGradient(centerX, drawY + 8, 2, centerX, drawY + 8, 22);
+      auraGrad.addColorStop(0, "rgba(105, 240, 255, 0.25)");
+      auraGrad.addColorStop(1, "rgba(105, 240, 255, 0)");
+      ctx.fillStyle = auraGrad;
+      ctx.beginPath();
+      ctx.arc(centerX, drawY + 8, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      const runCycle = Math.floor(this.animTimer * 10) % 4;
+      const bobY =
+        this.animState === "idle"
+          ? (Math.sin(time * 3.5) > 0.4 ? 1 : 0)
+          : this.animState === "run"
+            ? (runCycle % 2 === 1 ? -1 : 0)
+            : 0;
+      const squashY = this.landSquashTimer > 0 ? 1 : 0;
+
+      ctx.save();
+      ctx.translate(centerX, drawY + this.height);
+      ctx.scale(this.facing, 1);
+
+      const top = -this.height + bobY + squashY;
+
+      // Multi-segment dynamic arctic scarf reacting to speed & air state
+      const speedFactor = Math.min(1, Math.abs(this.vx) / CONFIG.MOVE_SPEED);
+      const scarfLift = this.animState === "fall" ? -3 : this.animState === "jump" ? 3 : 0;
+      const wave1 = Math.round(Math.sin(this.animTimer * 12) * (1 + speedFactor));
+      const wave2 = Math.round(Math.cos(this.animTimer * 12 - 0.8) * (1.2 + speedFactor));
+      ctx.fillStyle = "#3ad5f7";
+      ctx.fillRect(-9, top + 8 + scarfLift, 5, 3);
+      ctx.fillStyle = "#74ebff";
+      ctx.fillRect(-13, top + 9 + scarfLift + wave1, 5, 2);
+      ctx.fillRect(-16, top + 9 + scarfLift + wave2, 4, 2);
+
+      // Legs
+      ctx.fillStyle = "#0e2947";
+      if (this.animState === "run") {
+        const leftLegOffset = runCycle === 0 ? -2 : runCycle === 2 ? 2 : 0;
+        const rightLegOffset = -leftLegOffset;
+        ctx.fillRect(-4 + leftLegOffset, -6, 3, 6);
+        ctx.fillRect(1 + rightLegOffset, -6, 3, 6);
+        ctx.fillStyle = "#48cae4";
+        ctx.fillRect(-4 + leftLegOffset, -2, 3, 2);
+        ctx.fillRect(1 + rightLegOffset, -2, 3, 2);
+      } else if (this.animState === "jump") {
+        ctx.fillRect(-4, -7, 3, 5);
+        ctx.fillRect(1, -5, 3, 4);
+      } else if (this.animState === "fall") {
+        ctx.fillRect(-4, -6, 3, 5);
+        ctx.fillRect(1, -6, 3, 5);
+        ctx.fillStyle = "#48cae4";
+        ctx.fillRect(-4, -2, 3, 1);
+        ctx.fillRect(1, -2, 3, 1);
+      } else {
+        ctx.fillRect(-4, -6, 3, 6);
+        ctx.fillRect(1, -6, 3, 6);
+        ctx.fillStyle = "#48cae4";
+        ctx.fillRect(-4, -2, 3, 2);
+        ctx.fillRect(1, -2, 3, 2);
+      }
+
+      // Parka torso
+      ctx.fillStyle = "#163f6b";
+      ctx.fillRect(-5, top + 8, 10, 10 - squashY);
+      ctx.fillStyle = "#26639c";
+      ctx.fillRect(-4, top + 9, 8, 7 - squashY);
+
+      ctx.fillStyle = "#9cf4ff";
+      ctx.fillRect(1, top + 11, 2, 2);
+
+      const armShift = this.animState === "run" ? (runCycle < 2 ? 1 : -1) : this.animState === "jump" ? -1 : 0;
+      ctx.fillStyle = "#1d5282";
+      ctx.fillRect(2 + armShift, top + 10 + (this.animState === "jump" ? -1 : 0), 3, 6);
+
+      // Helmet & visor glow
+      ctx.fillStyle = "#143b63";
+      ctx.fillRect(-5, top, 10, 9);
+      ctx.fillStyle = "#2c6ea6";
+      ctx.fillRect(-4, top + 1, 8, 7);
+
+      ctx.fillStyle = "#5ee6ff";
+      ctx.fillRect(0, top + 3, 5, 3);
+      ctx.fillStyle = "#e6fdff";
+      ctx.fillRect(2, top + 3, 3, 2);
+
+      ctx.fillStyle = "#68ebff";
+      ctx.fillRect(-5, top + 7, 10, 2);
+
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Smooth horizontal camera with directional lookahead and level-width clamping.
+   */
+  class Camera {
+    constructor() {
+      this.x = 0;
+      this.lastX = 0;
+      this.worldWidth = 1600;
+    }
+
+    setWorldWidth(width) {
+      this.worldWidth = width;
+    }
+
+    reset(targetX) {
+      this.x = this._clamp(targetX - CONFIG.WIDTH * 0.35);
+      this.lastX = this.x;
+    }
+
+    update(dt, player) {
+      this.lastX = this.x;
+      const lookAhead = player.facing * 42;
+      const desiredX = this._clamp(player.x + player.width * 0.5 + lookAhead - CONFIG.WIDTH * 0.42);
+      const blend = 1 - Math.exp(-7.5 * dt);
+      this.x += (desiredX - this.x) * blend;
+    }
+
+    getDeltaX() {
+      return this.x - this.lastX;
+    }
+
+    _clamp(val) {
+      return Math.max(0, Math.min(this.worldWidth - CONFIG.WIDTH, val));
+    }
+  }
+
+  /**
+   * Main game controller: orchestrates menus, level intros, gameplay, audio, transitions, and QA-ready states.
+   */
+  class GlacierApertureGame {
+    constructor() {
+      this.canvas = document.getElementById("game-canvas");
+      this.ctx = this.canvas.getContext("2d");
+      this.ctx.imageSmoothingEnabled = false;
+
+      this.ui = {
+        hud: document.getElementById("hud"),
+        hudLevel: document.getElementById("hud-level"),
+        hudExposure: document.getElementById("hud-exposure"),
+        hudAlignment: document.getElementById("hud-alignment"),
+        hudSilhouettes: document.getElementById("hud-silhouettes"),
+        hudShadowBox: document.getElementById("hud-shadow-box"),
+        hudShadow: document.getElementById("hud-shadow"),
+        hudTimer: document.getElementById("hud-timer"),
+        hudObjective: document.getElementById("hud-objective"),
+        menuOverlay: document.getElementById("menu-overlay"),
+        instructionsOverlay: document.getElementById("instructions-overlay"),
+        levelIntroOverlay: document.getElementById("level-intro-overlay"),
+        levelIntroEyebrow: document.getElementById("level-intro-eyebrow"),
+        levelIntroTitle: document.getElementById("level-intro-title"),
+        levelIntroDesc: document.getElementById("level-intro-desc"),
+        introSilhouettes: document.getElementById("intro-silhouettes"),
+        introExposure: document.getElementById("intro-exposure"),
+        introCornices: document.getElementById("intro-cornices"),
+        pauseOverlay: document.getElementById("pause-overlay"),
+        failOverlay: document.getElementById("fail-overlay"),
+        failTitle: document.getElementById("fail-title"),
+        failReason: document.getElementById("fail-reason"),
+        victoryOverlay: document.getElementById("victory-overlay"),
+        victoryTime: document.getElementById("victory-time"),
+        victorySilhouettes: document.getElementById("victory-silhouettes"),
+        victoryExposure: document.getElementById("victory-exposure"),
+        finalVictoryOverlay: document.getElementById("final-victory-overlay"),
+        finalTime: document.getElementById("final-time"),
+        finalSilhouettes: document.getElementById("final-silhouettes"),
+        finalExposure: document.getElementById("final-exposure"),
+        btnStart: document.getElementById("btn-start"),
+        btnStartL2: document.getElementById("btn-start-l2"),
+        btnInstructions: document.getElementById("btn-instructions"),
+        btnInstructionsBack: document.getElementById("btn-instructions-back"),
+        btnInstructionsStart: document.getElementById("btn-instructions-start"),
+        btnIntroMenu: document.getElementById("btn-intro-menu"),
+        btnIntroBegin: document.getElementById("btn-intro-begin"),
+        btnHudAudio: document.getElementById("btn-hud-audio"),
+        btnHudPause: document.getElementById("btn-hud-pause"),
+        btnResume: document.getElementById("btn-resume"),
+        btnRestart: document.getElementById("btn-restart"),
+        btnMainMenu: document.getElementById("btn-main-menu"),
+        btnFailRetry: document.getElementById("btn-fail-retry"),
+        btnFailMenu: document.getElementById("btn-fail-menu"),
+        btnNextLevel: document.getElementById("btn-next-level"),
+        btnVictoryReplay: document.getElementById("btn-victory-replay"),
+        btnVictoryMenu: document.getElementById("btn-victory-menu"),
+        btnFinalReplayAll: document.getElementById("btn-final-replay-all"),
+        btnFinalReplayL2: document.getElementById("btn-final-replay-l2"),
+        btnFinalMenu: document.getElementById("btn-final-menu"),
+      };
+
+      this.audio = new AudioSystem();
+      this.input = new InputManager(this.canvas, () => this.audio.unlock());
+      this.environment = new GlacierEnvironment();
+      this.particles = new ParticleSystem();
+      this.camera = new Camera();
+      this.aperture = new ApertureSystem(this.audio);
+      this.shadow = new ShadowSystem();
+      this.player = new Player(48, 260, this.audio);
+
+      this.currentLevel = 1;
+      this.levelConfig = LEVEL_CONFIGS[1];
+      this.platforms = [];
+      this.cornices = [];
+      this.solidPlatforms = [];
+      this.beacons = [];
+      this.silhouettes = [];
+      this.hazards = [];
+      this.exitPortal = null;
+      this.tutorialSigns = [];
+
+      this.state = GAME_STATES.MENU;
+      this.elapsedPlayTime = 0;
+      this.ambientTime = 0;
+      this.levelBannerTimer = 0;
+      this.transitionAlpha = 0;
+      this.lastTimestamp = 0;
+
+      this._bindUIEvents();
+      this._handleResize();
+      window.addEventListener("resize", () => this._handleResize());
+
+      this.loadLevel(1);
+      this.setState(GAME_STATES.MENU);
+      this._rafId = requestAnimationFrame((ts) => this._loop(ts));
+    }
+
+    loadLevel(levelId) {
+      const cfg = LEVEL_CONFIGS[levelId] || LEVEL_CONFIGS[1];
+      this.currentLevel = cfg.id;
+      this.levelConfig = cfg;
+
+      this.camera.setWorldWidth(cfg.worldWidth);
+      this.particles.setWorldWidth(cfg.worldWidth);
+      this.aperture.configure(cfg);
+      this.player.setSpawn(cfg.spawnX, cfg.spawnY, cfg.worldWidth);
+
+      if (cfg.id === 1) {
+        this._setupLevelOne(cfg);
+      } else {
+        this._setupLevelTwo(cfg);
+      }
+
+      this.solidPlatforms = [
+        ...this.platforms,
+        ...this.cornices.filter((c) => c.kind === "platform"),
+      ];
+
+      this.resetRun();
+    }
+
+    _setupLevelOne(cfg) {
+      this.platforms = [
+        new Platform(0, 288, 220, 72, "ice"),
+        new Platform(268, 258, 170, 102, "ice"),
+        new Platform(480, 232, 220, 128, "ice"),
+        new Platform(744, 204, 150, 22, "bridge"),
+        new Platform(940, 244, 210, 116, "ice"),
+        new Platform(1192, 214, 120, 22, "bridge"),
+        new Platform(1352, 188, 248, 172, "ice"),
+      ];
+
+      this.cornices = [
+        new SnowCornice({ x: 268, y: 258, width: 34, active: false }),
+        new SnowCornice({ x: 940, y: 244, width: 38, active: false }),
+      ];
+
+      this.beacons = [
+        new CrystalBeacon(168, 288, 0.95),
+        new CrystalBeacon(356, 258, 0.9),
+        new CrystalBeacon(818, 204, 0.85),
+        new CrystalBeacon(1252, 214, 0.9),
+        new CrystalBeacon(1412, 188, 1.1),
+      ];
+
+      this.silhouettes = [
+        new SilhouetteTarget(1, 610, 232, -55, cfg.captureDuration),
+        new SilhouetteTarget(2, 1054, 244, -125, cfg.captureDuration),
+      ];
+
+      this.exitPortal = new ExitPortal(1496, 188);
+
+      this.tutorialSigns = [
+        { x: 118, y: 175, line1: "01 // MOVEMENT", line2: "A/D or ARROWS to Move • SPACE to Jump" },
+        { x: 585, y: 132, line1: "02 // APERTURE CAPTURE", line2: "Q/E or MOUSE to Align • F or HOLD CLICK to Expose" },
+        { x: 1030, y: 145, line1: "03 // DELAYED SHADOW", line2: "Shadow mirrors you 3.0s behind • Stay ahead!" },
+        { x: 1475, y: 108, line1: "04 // EXIT APERTURE", line2: "Capture both silhouettes to unlock portal" },
+      ];
+    }
+
+    _setupLevelTwo(cfg) {
+      this.platforms = [
+        new Platform(0, 288, 185, 72, "ice"),
+        new Platform(235, 262, 86, 18, "bridge"),
+        new Platform(372, 236, 175, 124, "ice"),
+        new Platform(760, 244, 150, 116, "ice"),
+        new Platform(960, 218, 76, 18, "bridge"),
+        new Platform(1086, 252, 190, 108, "ice"),
+        new Platform(1462, 204, 134, 20, "bridge"),
+        new Platform(1638, 230, 220, 130, "ice"),
+        new Platform(1900, 202, 76, 18, "bridge"),
+        new Platform(2020, 180, 380, 180, "ice"),
+      ];
+
+      this.cornices = [
+        new SnowCornice({
+          x: 256, y: 104, width: 42, height: 13, active: true, kind: "overhead",
+          moveRange: 26, moveSpeed: 1.25, phaseOffset: 0.2, cycleDuration: 2.3, warningDuration: 1.25, reformDuration: 1.5,
+        }),
+        new SnowCornice({
+          x: 432, y: 86, width: 46, height: 14, active: true, kind: "overhead",
+          moveRange: 34, moveSpeed: 1.4, phaseOffset: 1.1, cycleDuration: 2.1, warningDuration: 1.15, reformDuration: 1.5,
+        }),
+        new SnowCornice({
+          x: 598, y: 214, width: 78, height: 16, active: true, kind: "platform",
+          moveRange: 24, moveSpeed: 1.2, phaseOffset: 0.0, cycleDuration: 0, warningDuration: 1.05, reformDuration: 1.9,
+        }),
+        new SnowCornice({
+          x: 805, y: 92, width: 46, height: 14, active: true, kind: "overhead",
+          moveRange: 36, moveSpeed: 1.55, phaseOffset: 0.7, cycleDuration: 1.9, warningDuration: 1.0, reformDuration: 1.4,
+        }),
+        new SnowCornice({
+          x: 1152, y: 96, width: 48, height: 14, active: true, kind: "overhead",
+          moveRange: 38, moveSpeed: 1.65, phaseOffset: 2.0, cycleDuration: 1.75, warningDuration: 0.95, reformDuration: 1.35,
+        }),
+        new SnowCornice({
+          x: 1326, y: 224, width: 74, height: 16, active: true, kind: "platform",
+          moveRange: 24, moveSpeed: 1.35, phaseOffset: 1.4, cycleDuration: 0, warningDuration: 0.9, reformDuration: 1.9,
+        }),
+        new SnowCornice({
+          x: 1715, y: 82, width: 52, height: 14, active: true, kind: "overhead",
+          moveRange: 44, moveSpeed: 1.85, phaseOffset: 0.5, cycleDuration: 1.55, warningDuration: 0.85, reformDuration: 1.3,
+        }),
+        new SnowCornice({
+          x: 1918, y: 72, width: 40, height: 13, active: true, kind: "overhead",
+          moveRange: 24, moveSpeed: 1.95, phaseOffset: 1.7, cycleDuration: 1.45, warningDuration: 0.85, reformDuration: 1.25,
+        }),
+      ];
+
+      this.beacons = [
+        new CrystalBeacon(142, 288, 0.95),
+        new CrystalBeacon(402, 236, 0.95),
+        new CrystalBeacon(845, 244, 0.9),
+        new CrystalBeacon(1122, 252, 0.95),
+        new CrystalBeacon(1528, 204, 0.85),
+        new CrystalBeacon(1820, 230, 1.0),
+        new CrystalBeacon(2120, 180, 1.2),
+      ];
+
+      this.silhouettes = [
+        new SilhouetteTarget(1, 472, 236, -42, cfg.captureDuration),
+        new SilhouetteTarget(2, 1188, 252, -138, cfg.captureDuration),
+        new SilhouetteTarget(3, 1756, 230, -72, cfg.captureDuration),
+      ];
+
+      this.exitPortal = new ExitPortal(2280, 180);
+
+      this.tutorialSigns = [
+        { x: 96, y: 175, line1: "SECTOR 02 // ALPINE ICEFIELD", line2: "Watch moving cornices & narrow ice bridges" },
+        { x: 636, y: 126, line1: "UNSTABLE CORNICE BRIDGE", line2: "Moving ledges crack & drop after stepping on them" },
+        { x: 1755, y: 120, line1: "PRECISION IRIS (±9°)", line2: "Tighter exposure budget (4.8s) • Capture all 3!" },
+      ];
+    }
+
+    _bindUIEvents() {
+      const unlockAnd = (fn) => () => {
+        this.audio.unlock();
+        fn();
+      };
+
+      this.ui.btnStart.addEventListener("click", unlockAnd(() => this.showLevelIntro(1)));
+      this.ui.btnStartL2.addEventListener("click", unlockAnd(() => this.showLevelIntro(2)));
+      this.ui.btnInstructions.addEventListener("click", unlockAnd(() => this.setState(GAME_STATES.INSTRUCTIONS)));
+      this.ui.btnInstructionsBack.addEventListener("click", unlockAnd(() => this.setState(GAME_STATES.MENU)));
+      this.ui.btnInstructionsStart.addEventListener("click", unlockAnd(() => this.showLevelIntro(1)));
+
+      this.ui.btnIntroMenu.addEventListener("click", unlockAnd(() => this.returnToMenu()));
+      this.ui.btnIntroBegin.addEventListener("click", unlockAnd(() => this.beginLoadedLevel()));
+
+      this.ui.btnHudAudio.addEventListener("click", unlockAnd(() => this._toggleMuteUI()));
+      this.ui.btnHudPause.addEventListener("click", unlockAnd(() => {
+        if (this.state === GAME_STATES.PLAYING) {
+          this.setState(GAME_STATES.PAUSED);
+        }
+      }));
+
+      this.ui.btnResume.addEventListener("click", unlockAnd(() => {
+        if (this.state === GAME_STATES.PAUSED) {
+          this.setState(GAME_STATES.PLAYING);
+        }
+      }));
+
+      this.ui.btnRestart.addEventListener("click", unlockAnd(() => this.restartCurrentLevel()));
+      this.ui.btnMainMenu.addEventListener("click", unlockAnd(() => this.returnToMenu()));
+      this.ui.btnFailRetry.addEventListener("click", unlockAnd(() => this.restartCurrentLevel()));
+      this.ui.btnFailMenu.addEventListener("click", unlockAnd(() => this.returnToMenu()));
+      this.ui.btnNextLevel.addEventListener("click", unlockAnd(() => this.showLevelIntro(2)));
+      this.ui.btnVictoryReplay.addEventListener("click", unlockAnd(() => this.restartCurrentLevel()));
+      this.ui.btnVictoryMenu.addEventListener("click", unlockAnd(() => this.returnToMenu()));
+      this.ui.btnFinalReplayAll.addEventListener("click", unlockAnd(() => this.showLevelIntro(1)));
+      this.ui.btnFinalReplayL2.addEventListener("click", unlockAnd(() => this.showLevelIntro(2)));
+      this.ui.btnFinalMenu.addEventListener("click", unlockAnd(() => this.returnToMenu()));
+    }
+
+    _toggleMuteUI() {
+      const muted = this.audio.toggleMute();
+      this.ui.btnHudAudio.textContent = muted ? "SFX: OFF" : "SFX: ON";
+    }
+
+    _handleResize() {
+      if (this.canvas.width !== CONFIG.WIDTH || this.canvas.height !== CONFIG.HEIGHT) {
+        this.canvas.width = CONFIG.WIDTH;
+        this.canvas.height = CONFIG.HEIGHT;
+      }
+      this.ctx.imageSmoothingEnabled = false;
+    }
+
+    setState(nextState) {
+      this.state = nextState;
+
+      this.ui.menuOverlay.classList.toggle("hidden", nextState !== GAME_STATES.MENU);
+      this.ui.instructionsOverlay.classList.toggle("hidden", nextState !== GAME_STATES.INSTRUCTIONS);
+      this.ui.levelIntroOverlay.classList.toggle("hidden", nextState !== GAME_STATES.LEVEL_INTRO);
+      this.ui.pauseOverlay.classList.toggle("hidden", nextState !== GAME_STATES.PAUSED);
+      this.ui.failOverlay.classList.toggle("hidden", nextState !== GAME_STATES.FAILED);
+      this.ui.victoryOverlay.classList.toggle("hidden", nextState !== GAME_STATES.VICTORY);
+      this.ui.finalVictoryOverlay.classList.toggle("hidden", nextState !== GAME_STATES.FINAL_VICTORY);
+
+      const showHud =
+        nextState === GAME_STATES.PLAYING ||
+        nextState === GAME_STATES.PAUSED ||
+        nextState === GAME_STATES.FAILED ||
+        nextState === GAME_STATES.VICTORY ||
+        nextState === GAME_STATES.FINAL_VICTORY;
+      this.ui.hud.classList.toggle("hidden", !showHud);
+      this.ui.hud.setAttribute("aria-hidden", String(!showHud));
+
+      this.ui.menuOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.MENU));
+      this.ui.instructionsOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.INSTRUCTIONS));
+      this.ui.levelIntroOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.LEVEL_INTRO));
+      this.ui.pauseOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.PAUSED));
+      this.ui.failOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.FAILED));
+      this.ui.victoryOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.VICTORY));
+      this.ui.finalVictoryOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.FINAL_VICTORY));
+
+      this.audio.setGameplayIntensity(nextState === GAME_STATES.PLAYING);
+
+      if (nextState === GAME_STATES.PLAYING && document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+    }
+
+    showLevelIntro(levelId) {
+      this.loadLevel(levelId);
+      const cfg = this.levelConfig;
+      this.ui.levelIntroEyebrow.textContent = cfg.introEyebrow;
+      this.ui.levelIntroTitle.textContent = cfg.introTitle;
+      this.ui.levelIntroDesc.textContent = cfg.introDesc;
+      this.ui.introSilhouettes.textContent = String(this.silhouettes.length);
+      this.ui.introExposure.textContent = `${cfg.exposureMax.toFixed(1)}s`;
+      this.ui.introCornices.textContent = cfg.introCornices;
+      this.setState(GAME_STATES.LEVEL_INTRO);
+    }
+
+    beginLoadedLevel() {
+      this.resetRun();
+      this.transitionAlpha = 0.85;
+      this.setState(GAME_STATES.PLAYING);
+    }
+
+    resetRun() {
+      this.elapsedPlayTime = 0;
+      this.levelBannerTimer = 2.4;
+      this.player.reset();
+      this.aperture.reset();
+      this.shadow.reset();
+      this.hazards = [];
+      this.particles.clearDynamic();
+      for (const c of this.cornices) {
+        c.reset();
+      }
+      for (const s of this.silhouettes) {
+        s.reset();
+      }
+      if (this.exitPortal) {
+        this.exitPortal.unlocked = false;
+      }
+      this.camera.reset(this.player.x);
+      this._updateHud();
+    }
+
+    startLevel(levelId) {
+      this.loadLevel(levelId);
+      this.transitionAlpha = 0.85;
+      this.setState(GAME_STATES.PLAYING);
+    }
+
+    restartCurrentLevel() {
+      this.resetRun();
+      this.transitionAlpha = 0.7;
+      this.particles.spawnSnowBurst(this.player.x + 7, this.player.y + 12, 14, 95, -80);
+      this.setState(GAME_STATES.PLAYING);
+    }
+
+    returnToMenu() {
+      this.loadLevel(1);
+      this.setState(GAME_STATES.MENU);
+    }
+
+    _triggerFail(title, reason) {
+      this.aperture.closeShutter();
+      this.ui.failTitle.textContent = title;
+      this.ui.failReason.textContent = reason;
+      this.ui.btnFailRetry.textContent = `Retry Level ${this.currentLevel} [R]`;
+      this._updateHud();
+      this.setState(GAME_STATES.FAILED);
+    }
+
+    _triggerLevelComplete() {
+      this.aperture.closeShutter();
+      const captured = this.silhouettes.filter((s) => s.captured).length;
+      const total = this.silhouettes.length;
+      const timeStr = this._formatTime(this.elapsedPlayTime);
+      const expStr = `${this.aperture.exposureRemaining.toFixed(1)}s`;
+      this._updateHud();
+
+      if (this.currentLevel === 1) {
+        this.audio.playVictory(false);
+        this.ui.victoryTime.textContent = timeStr;
+        this.ui.victorySilhouettes.textContent = `${captured} / ${total}`;
+        this.ui.victoryExposure.textContent = expStr;
+        this.setState(GAME_STATES.VICTORY);
+      } else {
+        this.audio.playVictory(true);
+        this.ui.finalTime.textContent = timeStr;
+        this.ui.finalSilhouettes.textContent = `${captured} / ${total}`;
+        this.ui.finalExposure.textContent = expStr;
+        this.setState(GAME_STATES.FINAL_VICTORY);
+      }
+    }
+
+    _getNearestUncapturedSilhouette() {
+      let best = null;
+      let bestDist = Infinity;
+      const pcx = this.player.x + this.player.width * 0.5;
+      const pcy = this.player.y + this.player.height * 0.5;
+
+      for (const s of this.silhouettes) {
+        if (s.captured) continue;
+        const c = s.getCenter();
+        const d = Math.hypot(pcx - c.x, pcy - c.y);
+        if (d < bestDist) {
+          bestDist = d;
+          best = s;
+        }
+      }
+      return best;
+    }
+
+    _loop(timestamp) {
+      if (this.lastTimestamp === 0) {
+        this.lastTimestamp = timestamp;
+      }
+      const rawDt = (timestamp - this.lastTimestamp) / 1000;
+      this.lastTimestamp = timestamp;
+      const dt = Math.min(CONFIG.MAX_DT, Math.max(0, rawDt));
+
+      this.update(dt);
+      this.render();
+      this.input.endFrame();
+
+      this._rafId = requestAnimationFrame((ts) => this._loop(ts));
+    }
+
+    update(dt) {
+      if (this.input.wasPressed("KeyM")) {
+        this._toggleMuteUI();
+      }
+
+      if (this.state === GAME_STATES.LEVEL_INTRO) {
+        if (this.input.wasPressed("Enter") || this.input.wasPressed("Space")) {
+          this.beginLoadedLevel();
+          return;
+        }
+        if (this.input.wasPressed("Escape")) {
+          this.returnToMenu();
+          return;
+        }
+      }
+
+      if (this.input.wasPressed("Escape")) {
+        if (this.state === GAME_STATES.PLAYING) {
+          this.setState(GAME_STATES.PAUSED);
+          return;
+        } else if (this.state === GAME_STATES.PAUSED) {
+          this.setState(GAME_STATES.PLAYING);
+          return;
+        } else if (this.state === GAME_STATES.INSTRUCTIONS) {
+          this.setState(GAME_STATES.MENU);
+          return;
+        }
+      }
+
+      if (
+        this.input.wasPressed("KeyR") &&
+        (this.state === GAME_STATES.PLAYING ||
+          this.state === GAME_STATES.PAUSED ||
+          this.state === GAME_STATES.FAILED ||
+          this.state === GAME_STATES.VICTORY ||
+          this.state === GAME_STATES.FINAL_VICTORY)
+      ) {
+        this.restartCurrentLevel();
+        return;
+      }
+
+      if (this.input.mouse.justClicked && this.state !== GAME_STATES.PLAYING) {
+        this.particles.spawnLightPulse(this.input.mouse.x + this.camera.x, this.input.mouse.y);
+      }
+
+      if (
+        this.state === GAME_STATES.PAUSED ||
+        this.state === GAME_STATES.FAILED ||
+        this.state === GAME_STATES.VICTORY ||
+        this.state === GAME_STATES.FINAL_VICTORY
+      ) {
+        return;
+      }
+
+      this.ambientTime += dt;
+      this.transitionAlpha = Math.max(0, this.transitionAlpha - dt * 1.9);
+
+      if (this.state === GAME_STATES.PLAYING) {
+        this.elapsedPlayTime += dt;
+        this.levelBannerTimer = Math.max(0, this.levelBannerTimer - dt);
+
+        for (const cornice of this.cornices) {
+          cornice.update(dt, this.ambientTime, this.hazards, this.particles);
+        }
+
+        for (let i = this.hazards.length - 1; i >= 0; i--) {
+          const hazard = this.hazards[i];
+          hazard.update(dt, this.solidPlatforms, this.particles);
+          if (hazard.dead) {
+            this.hazards.splice(i, 1);
+            continue;
+          }
+          if (hazard.overlapsPlayer(this.player)) {
+            this.audio.playCrash();
+            this.particles.spawnSnowBurst(
+              this.player.x + 7,
+              this.player.y + 8,
+              16,
+              110,
+              -80,
+              "#ffd166"
+            );
+            this._triggerFail(
+              "CRUSHED BY CORNICE ICE",
+              "Watch for shaking fracture warnings and avoid falling snow and ice shards."
+            );
+            return;
+          }
+        }
+
+        this.player.update(dt, this.input, this.solidPlatforms, this.particles);
+        if (this.player.fellInCrevasse) {
+          this.audio.playCrash();
+          this._triggerFail("CREVASSE FALL", "You slipped into a glacial fissure. Press R or Retry.");
+          return;
+        }
+
+        const activeTarget = this._getNearestUncapturedSilhouette();
+        this.aperture.update(dt, this.input, this.player, this.camera.x, activeTarget);
+
+        for (const s of this.silhouettes) {
+          const justCaptured = s.update(dt, this.player, this.aperture, this.particles);
+          if (justCaptured) {
+            this.aperture.closeShutter();
+            this.audio.playCapture();
+          }
+        }
+
+        const capturedCount = this.silhouettes.filter((s) => s.captured).length;
+        this.exitPortal.unlocked = capturedCount === this.silhouettes.length;
+
+        if (!this.exitPortal.unlocked && this.aperture.exposureRemaining <= 0) {
+          this.audio.playCrash();
+          this._triggerFail(
+            "EXPOSURE DEPLETED",
+            "Light exposure timer reached 0.0s before all silhouettes were captured."
+          );
+          return;
+        }
+
+        this.shadow.update(dt, this.elapsedPlayTime, this.player);
+        if (this.shadow.checkCollision(this.player)) {
+          this.audio.playShadowCatch();
+          this.particles.spawnSnowBurst(
+            this.player.x + 7,
+            this.player.y + 12,
+            18,
+            120,
+            -90,
+            "#ff5c7f"
+          );
+          this._triggerFail(
+            "SHADOW INTERCEPTION",
+            "Your 3-second delayed shadow caught up with you on the icefield."
+          );
+          return;
+        }
+
+        if (this.exitPortal.checkPlayerReached(this.player)) {
+          this._triggerLevelComplete();
+          return;
+        }
+
+        this.camera.update(dt, this.player);
+        this.particles.update(
+          dt,
+          this.ambientTime,
+          this.camera.getDeltaX(),
+          this.currentLevel === 2 ? 1.45 : 1.0
+        );
+        this._updateHud();
+      } else {
+        const driftX = (Math.sin(this.ambientTime * 0.16) * 0.5 + 0.5) * 140;
+        const prev = this.camera.x;
+        this.camera.x = driftX;
+        this.particles.update(dt, this.ambientTime, this.camera.x - prev, 1.0);
+      }
+    }
+
+    _updateHud() {
+      const capturedCount = this.silhouettes.filter((s) => s.captured).length;
+      const totalCount = this.silhouettes.length;
+
+      this.ui.hudLevel.textContent = this.levelConfig.hudLabel;
+      this.ui.hudTimer.textContent = this._formatTime(this.elapsedPlayTime);
+      this.ui.hudSilhouettes.textContent = `${capturedCount} / ${totalCount}`;
+
+      this.ui.hudExposure.textContent = `${this.aperture.exposureRemaining.toFixed(1)}s`;
+      this.ui.hudExposure.classList.toggle("status-warning", this.aperture.exposureRemaining <= 2.0);
+      this.ui.hudExposure.classList.toggle(
+        "status-aligned",
+        this.aperture.lightActive && this.aperture.exposureRemaining > 2.0
+      );
+
+      if (this.aperture.isAligned) {
+        this.ui.hudAlignment.textContent =
+          this.levelConfig.shutterTier === 2 ? "LOCKED (±9°)" : "ALIGNED";
+        this.ui.hudAlignment.classList.add("status-aligned");
+        this.ui.hudAlignment.classList.remove("status-warning");
+      } else {
+        const deg = Math.round((this.aperture.angleDiff * 180) / Math.PI);
+        const sign = deg > 0 ? "+" : "";
+        this.ui.hudAlignment.textContent = `OFF ${sign}${deg}°`;
+        this.ui.hudAlignment.classList.remove("status-aligned");
+        this.ui.hudAlignment.classList.toggle("status-warning", Math.abs(deg) <= 24);
+      }
+
+      this.ui.hudShadowBox.classList.remove("status-warning", "status-danger");
+      if (!this.shadow.active) {
+        this.ui.hudShadow.textContent = `IN ${this.shadow.timeUntilSpawn.toFixed(1)}s`;
+      } else if (this.shadow.warningLevel === "DANGER") {
+        this.ui.hudShadow.textContent = "DANGER!";
+        this.ui.hudShadowBox.classList.add("status-danger");
+      } else if (this.shadow.warningLevel === "APPROACHING") {
+        this.ui.hudShadow.textContent = "CLOSE!";
+        this.ui.hudShadowBox.classList.add("status-warning");
+      } else {
+        this.ui.hudShadow.textContent = "ACTIVE";
+      }
+
+      const nearest = this._getNearestUncapturedSilhouette();
+      if (this.exitPortal && this.exitPortal.unlocked) {
+        this.ui.hudObjective.textContent =
+          this.currentLevel === 1
+            ? "All silhouettes captured! Enter the glowing Exit Aperture ahead."
+            : "All 3 silhouettes captured! Reach the Summit Exit Portal for Final Victory.";
+      } else if (nearest && nearest.isPlayerInRange(this.player)) {
+        if (!this.aperture.isAligned) {
+          this.ui.hudObjective.textContent =
+            "Rotate aperture [Q/E or Mouse] to align with the yellow skylight marker.";
+        } else {
+          this.ui.hudObjective.textContent =
+            "Aligned! Press [F] or hold [Click] to expose and capture silhouette.";
+        }
+      } else if (this.currentLevel === 2) {
+        this.ui.hudObjective.textContent =
+          `Capture ${totalCount - capturedCount} remaining silhouette(s). Evade moving cornices & your 3s shadow.`;
+      } else if (capturedCount === 0) {
+        this.ui.hudObjective.textContent =
+          "Move [A/D] & Jump [SPACE] to reach Silhouette #1. Outrun your 3s shadow.";
+      } else {
+        this.ui.hudObjective.textContent =
+          "Cross the bridge to Silhouette #2 while keeping ahead of your shadow.";
+      }
+    }
+
+    _formatTime(seconds) {
+      const mins = Math.floor(seconds / 60);
+      const secs = Math.floor(seconds % 60);
+      const tenths = Math.floor((seconds * 10) % 10);
+      return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${tenths}`;
+    }
+
+    render() {
+      const ctx = this.ctx;
+      const camX = Math.round(this.camera.x);
+
+      ctx.clearRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+      this.environment.renderBackground(ctx, camX, this.ambientTime, this.levelConfig.theme);
+      this._renderTutorialSigns(ctx, camX);
+
+      for (const beacon of this.beacons) {
+        beacon.render(ctx, camX, this.ambientTime);
+      }
+
+      for (const platform of this.platforms) {
+        platform.render(ctx, camX);
+      }
+
+      for (const cornice of this.cornices) {
+        cornice.render(ctx, camX, this.ambientTime);
+      }
+
+      for (const hazard of this.hazards) {
+        hazard.render(ctx, camX);
+      }
+
+      this.exitPortal.render(ctx, camX, this.ambientTime);
+
+      for (const silhouette of this.silhouettes) {
+        silhouette.render(ctx, camX, this.player, this.aperture, this.ambientTime);
+      }
+
+      const showEntities =
+        this.state === GAME_STATES.PLAYING ||
+        this.state === GAME_STATES.PAUSED ||
+        this.state === GAME_STATES.FAILED ||
+        this.state === GAME_STATES.VICTORY ||
+        this.state === GAME_STATES.FINAL_VICTORY;
+
+      if (showEntities) {
+        this.shadow.render(ctx, camX, this.ambientTime);
+        this.player.render(ctx, camX, this.ambientTime);
+        this.aperture.render(ctx, camX, this.player, this.ambientTime);
+      }
+
+      this.particles.renderWorldParticles(ctx, camX, this.ambientTime);
+
+      if (this.state === GAME_STATES.PLAYING && this.input.mouse.inCanvas) {
+        this._renderCursorGlow(ctx, this.input.mouse.x, this.input.mouse.y);
+      }
+
+      this.particles.renderScreenSnow(ctx);
+      this.environment.renderForegroundMist(ctx, this.ambientTime, this.levelConfig.theme);
+
+      if (this.state === GAME_STATES.PLAYING) {
+        this.shadow.renderProximityWarning(ctx, camX, this.ambientTime);
+        if (this.levelBannerTimer > 0) {
+          this._renderLevelBanner(ctx);
+        }
+      }
+
+      if (this.transitionAlpha > 0) {
+        ctx.fillStyle = `rgba(2, 8, 22, ${this.transitionAlpha.toFixed(3)})`;
+        ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+      }
+    }
+
+    _renderLevelBanner(ctx) {
+      const alpha = Math.min(1, this.levelBannerTimer / 0.6);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(5, 16, 36, 0.82)";
+      ctx.fillRect(CONFIG.WIDTH * 0.5 - 150, 74, 300, 26);
+      ctx.strokeStyle = "rgba(92, 230, 255, 0.55)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(CONFIG.WIDTH * 0.5 - 150, 74, 300, 26);
+
+      ctx.font = "bold 10px Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#b8f6ff";
+      ctx.fillText(this.levelConfig.bannerText, CONFIG.WIDTH * 0.5, 91);
+      ctx.restore();
+      ctx.textAlign = "left";
+    }
+
+    _renderTutorialSigns(ctx, cameraX) {
+      ctx.textAlign = "center";
+      for (const sign of this.tutorialSigns) {
+        const sx = Math.round(sign.x - cameraX);
+        if (sx < -160 || sx > CONFIG.WIDTH + 160) continue;
+        const sy = Math.round(sign.y);
+
+        ctx.fillStyle = "rgba(6, 20, 42, 0.72)";
+        ctx.fillRect(sx - 108, sy - 14, 216, 26);
+        ctx.strokeStyle = "rgba(92, 230, 255, 0.28)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(sx - 108, sy - 14, 216, 26);
+
+        ctx.font = "bold 7px Consolas, monospace";
+        ctx.fillStyle = "#5ce6ff";
+        ctx.fillText(sign.line1, sx, sy - 4);
+
+        ctx.font = "7px Consolas, monospace";
+        ctx.fillStyle = "#d9f6ff";
+        ctx.fillText(sign.line2, sx, sy + 7);
+      }
+      ctx.textAlign = "left";
+    }
+
+    _renderCursorGlow(ctx, mx, my) {
+      const x = Math.round(mx);
+      const y = Math.round(my);
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const grad = ctx.createRadialGradient(x, y, 1, x, y, 16);
+      grad.addColorStop(0, "rgba(180, 250, 255, 0.36)");
+      grad.addColorStop(1, "rgba(92, 230, 255, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = "rgba(180, 250, 255, 0.75)";
+      ctx.fillRect(x - 4, y, 2, 1);
+      ctx.fillRect(x + 3, y, 2, 1);
+      ctx.fillRect(x, y - 4, 1, 2);
+      ctx.fillRect(x, y + 3, 1, 2);
+    }
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    new GlacierApertureGame();
+  });
+})();
