@@ -148,7 +148,10 @@
 
             <div class="menu-secondary-grid menu-secondary-grid-4">
               <button type="button" id="btn-level-select" class="btn btn-secondary">LEVEL SELECT</button>
-              <button type="button" id="btn-achievements" class="btn btn-secondary">ACHIEVEMENTS</button>
+              <button type="button" id="btn-achievements" class="btn btn-secondary btn-has-pip">
+                <span>ACHIEVEMENTS</span>
+                <span class="btn-unread-pip hidden" id="menu-ach-unread" aria-hidden="true"></span>
+              </button>
               <button type="button" id="btn-instructions" class="btn btn-secondary">HOW TO PLAY</button>
               <button type="button" id="btn-settings" class="btn btn-secondary">SETTINGS</button>
             </div>
@@ -302,6 +305,13 @@
                 </button>
               </div>
 
+              <div class="setting-toggle-row">
+                <span>Award Chimes</span>
+                <button type="button" id="btn-ach-sfx-toggle" class="btn btn-secondary btn-compact" aria-pressed="true">
+                  Chimes: ON
+                </button>
+              </div>
+
               <div class="mini-controls-summary">
                 <span>Move: <kbd>A</kbd>/<kbd>D</kbd></span>
                 <span>Jump: <kbd>SPACE</kbd></span>
@@ -334,13 +344,13 @@
         </div>
       </section>
 
-      <!-- Achievements & Records Screen -->
+      <!-- Achievements & Expedition Archive Screen -->
       <section id="achievements-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="achievements-title" aria-hidden="true">
-        <div class="panel wide-panel">
+        <div class="panel wide-panel archive-panel">
           <p class="eyebrow">EXPEDITION ARCHIVE</p>
           <h2 id="achievements-title" class="panel-title">PROGRESS &amp; ACHIEVEMENTS</h2>
 
-          <div class="results-grid results-grid-4" id="achievements-stats-grid">
+          <div class="results-grid results-grid-5" id="achievements-stats-grid">
             <div class="result-cell">
               <span class="hud-label">SECTORS</span>
               <span class="result-value" id="ach-stat-sectors">0 / 2</span>
@@ -357,20 +367,87 @@
               <span class="hud-label">L2 BEST</span>
               <span class="result-value" id="ach-stat-best2">--:--.-</span>
             </div>
+            <div class="result-cell">
+              <span class="hud-label">AWARDS</span>
+              <span class="result-value" id="ach-stat-unlocked">0 / 8</span>
+            </div>
           </div>
 
-          <div class="reward-banner" id="ach-reward-card">
+          <div class="archive-progress-wrap">
+            <div class="archive-progress-header">
+              <span class="hud-label">EXPEDITION COMPLETION</span>
+              <span class="slider-val" id="ach-completion-pct">0%</span>
+            </div>
+            <div class="hud-progress-track">
+              <div class="hud-progress-fill fill-emerald" id="ach-completion-bar" role="progressbar" aria-label="Achievement Completion Percentage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+            </div>
+          </div>
+
+          <button type="button" class="reward-banner reward-banner-btn" id="ach-reward-card" aria-label="Inspect Aurora Prism Core Special Reward">
+            <div class="reward-prism-slot" id="ach-reward-prism-slot" aria-hidden="true"></div>
             <div class="reward-banner-left">
-              <span class="reward-title">EXPEDITION REWARD // AURORA PRISM CORE</span>
+              <div class="reward-title-row">
+                <span class="reward-title">EXPEDITION REWARD // AURORA PRISM CORE</span>
+                <span class="rarity-pill rarity-legendary">LEGENDARY</span>
+              </div>
               <span class="reward-desc" id="ach-reward-desc">Complete both Sector 01 &amp; Sector 02 to unlock the cosmetic Aurora Prism halo on your iris.</span>
+              <span class="reward-meta-line" id="ach-reward-time">Inspect to view unlock condition</span>
             </div>
             <span class="level-badge" id="ach-reward-status">LOCKED</span>
+          </button>
+
+          <div class="recent-unlocks-wrap hidden" id="ach-recent-wrap">
+            <div class="recent-unlocks-header">
+              <span class="hud-label">RECENTLY EARNED</span>
+              <span class="ach-inspect-hint">Select any award to inspect</span>
+            </div>
+            <div class="recent-unlocks-list" id="ach-recent-list"></div>
           </div>
 
           <div class="achievements-grid" id="achievements-list"></div>
 
           <div class="button-row">
             <button type="button" id="btn-achievements-back" class="btn btn-primary">Back to Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Award Inspection Modal -->
+      <section id="award-inspector-overlay" class="overlay overlay-inspector hidden" role="dialog" aria-modal="true" aria-labelledby="inspector-title" aria-hidden="true">
+        <div class="panel compact-panel inspector-panel" id="inspector-panel">
+          <div class="inspector-top-meta">
+            <span class="rarity-pill" id="inspector-rarity">COMMON</span>
+            <span class="inspector-category" id="inspector-category">OPTICS</span>
+          </div>
+
+          <div class="inspector-medal-stage" id="inspector-medal-stage" aria-hidden="true"></div>
+
+          <div class="inspector-status-pill" id="inspector-status">LOCKED</div>
+          <h3 class="panel-title inspector-title" id="inspector-title">FIRST EXPOSURE</h3>
+          <p class="panel-desc inspector-desc" id="inspector-desc">Capture your first frozen silhouette.</p>
+
+          <div class="inspector-details-card">
+            <div class="inspector-detail-row">
+              <span class="hud-label">UNLOCK CONDITION</span>
+              <span class="inspector-detail-val" id="inspector-condition">Capture 1 silhouette</span>
+            </div>
+            <div class="inspector-detail-row">
+              <span class="hud-label">EARNED TIMESTAMP</span>
+              <span class="inspector-detail-val" id="inspector-timestamp">Not yet earned</span>
+            </div>
+            <div class="inspector-progress-row">
+              <div class="archive-progress-header">
+                <span class="hud-label">PROGRESS</span>
+                <span class="slider-val" id="inspector-progress-label">0 / 1</span>
+              </div>
+              <div class="hud-progress-track">
+                <div class="hud-progress-fill fill-emerald" id="inspector-progress-bar"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="button-row">
+            <button type="button" id="btn-inspector-close" class="btn btn-primary">Close [ESC]</button>
           </div>
         </div>
       </section>
@@ -548,15 +625,25 @@
         </div>
       </section>
 
-      <!-- Non-blocking Achievement Unlock Notification -->
-      <aside id="achievement-toast" class="achievement-toast hidden" role="status" aria-live="polite" aria-hidden="true">
-        <span class="ach-toast-badge" aria-hidden="true">&#9733;</span>
-        <div class="ach-toast-body">
-          <span class="ach-toast-eyebrow">ACHIEVEMENT UNLOCKED</span>
+      <!-- Interactive Floating Achievement Award Notification -->
+      <button type="button" id="achievement-toast" class="achievement-toast hidden" role="status" aria-live="polite" aria-hidden="true" aria-label="Inspect Newly Unlocked Award">
+        <span class="ach-toast-particles" aria-hidden="true">
+          <i class="toast-spark s1"></i>
+          <i class="toast-spark s2"></i>
+          <i class="toast-spark s3"></i>
+          <i class="toast-spark s4"></i>
+        </span>
+        <span class="ach-toast-medal" id="ach-toast-medal" aria-hidden="true"></span>
+        <span class="ach-toast-body">
+          <span class="ach-toast-top">
+            <span class="ach-toast-eyebrow" id="ach-toast-eyebrow">UNLOCKED</span>
+            <span class="rarity-pill" id="ach-toast-rarity">COMMON</span>
+          </span>
           <span class="ach-toast-title" id="ach-toast-title">FIRST EXPOSURE</span>
           <span class="ach-toast-desc" id="ach-toast-desc">Capture your first frozen silhouette.</span>
-        </div>
-      </aside>
+          <span class="ach-toast-cta">TAP OR CLICK TO INSPECT &rarr;</span>
+        </span>
+      </button>
     </div>
 
     <!-- Responsive Touch Controls (Floating in Landscape / Docked Below Canvas in Portrait) -->
