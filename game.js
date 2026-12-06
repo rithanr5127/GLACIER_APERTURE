@@ -1494,7 +1494,9 @@
     }
 
     configure(levelCfg) {
+      this.levelId = levelCfg.id;
       this.exposureMax = levelCfg.exposureMax;
+      this.alignToleranceDeg = levelCfg.alignToleranceDeg;
       this.alignTolerance = (levelCfg.alignToleranceDeg * Math.PI) / 180;
       this.shutterTier = levelCfg.shutterTier;
       this.bladeCount = this.shutterTier === 2 ? 10 : 8;
@@ -1503,28 +1505,53 @@
 
     reset() {
       this.angle = -Math.PI * 0.5;
+      this.unwrappedAngle = this.angle;
       this.targetLightAngle = -Math.PI * 0.33;
       this.openAmount = 0.22;
-      this.bladeRotation = 0;
-      this.innerBladeRotation = 0;
+      this.bladeRotation = this.unwrappedAngle * 0.55 + (1 - this.openAmount) * 0.62;
+      this.innerBladeRotation = -this.unwrappedAngle * 0.95 - (1 - this.openAmount) * 0.52;
       this.exposureRemaining = this.exposureMax;
       this.fToggled = false;
       this.lightActive = false;
       this.isAligned = false;
+      this.alignmentQuality = 0;
       this.angleDiff = 0;
       this.hasActiveTarget = false;
       this.aimMode = "keyboard";
+      this.rotHoldTime = 0;
+      this._tickAngleAccum = 0;
       this.lockFlashTimer = 0;
+      this.lockHoldTime = 0;
+      this.misalignedExposeTimer = 0;
+      this.locked = false;
     }
 
-    getCenter(player) {
+    setLocked(locked) {
+      this.locked = Boolean(locked);
+      if (this.locked) {
+        this.rotHoldTime = 0;
+        this.closeShutter();
+      }
+    }
+
+    getCenter(player, interpAlpha = 1) {
+      const rx =
+        player.prevX !== undefined
+          ? player.prevX + (player.x - player.prevX) * interpAlpha
+          : player.x;
+      const ry =
+        player.prevY !== undefined
+          ? player.prevY + (player.y - player.prevY) * interpAlpha
+          : player.y;
       return {
-        x: player.x + player.width * 0.5,
-        y: player.y + 10,
+        x: rx + player.width * 0.5,
+        y: ry + 10,
       };
     }
 
     update(dt, input, player, cameraX, targetSilhouette, cameraY = 0) {
+      if (this.locked) return;
+
       const center = this.getCenter(player);
       const prevAngle = this.angle;
       const wasAligned = this.isAligned;
@@ -1540,9 +1567,15 @@
       const rotAxis = input.getApertureAxis();
       if (rotAxis !== 0) {
         this.aimMode = "keyboard";
-        this.angle = normalizeAngle(this.angle + rotAxis * CONFIG.APERTURE_ROT_SPEED * dt);
-      } else if (input.mouse.inCanvas && (input.mouse.movedThisFrame || input.mouse.justClicked)) {
-        this.aimMode = "mouse";
+        this.rotHoldTime = Math.min(0.28, this.rotHoldTime + dt);
+        // Start with crisp micro-adjustment speed on tap, then ramp smoothly for wide sweeps
+        const speedMult = 0.68 + 0.52 * (this.rotHoldTime / 0.28);
+        this.angle = normalizeAngle(this.angle + rotAxis * CONFIG.APERTURE_ROT_SPEED * speedMult * dt);
+      } else {
+        this.rotHoldTime = 0;
+        if (input.mouse.inCanvas && (input.mouse.movedThisFrame || input.mouse.justClicked)) {
+          this.aimMode = "mouse";
+        }
       }
 
       if (this.aimMode === "mouse" && input.mouse.inCanvas) {
@@ -1550,13 +1583,19 @@
         const mouseWorldY = input.mouse.y + cameraY;
         const dx = mouseWorldX - center.x;
         const dy = mouseWorldY - center.y;
-        if (Math.hypot(dx, dy) > 4) {
+        if (Math.hypot(dx, dy) > 3) {
           this.angle = Math.atan2(dy, dx);
         }
       }
 
-      if (Math.abs(normalizeAngle(this.angle - prevAngle)) > 0.035 && this.audio) {
-        this.audio.playApertureTick();
+      const deltaAngle = normalizeAngle(this.angle - prevAngle);
+      this.unwrappedAngle += deltaAngle;
+      this._tickAngleAccum += Math.abs(deltaAngle);
+      if (this._tickAngleAccum >= 0.11) {
+        this._tickAngleAccum %= 0.11;
+        if (this.audio) {
+          this.audio.playApertureTick();
+        }
       }
 
       if (input.consumePressed("KeyF") && this.exposureRemaining > 0) {
@@ -1579,19 +1618,39 @@
         this.audio.playShutter(this.lightActive);
       }
 
-      this.angleDiff = normalizeAngle(this.angle - this.targetLightAngle);
-      this.isAligned = Math.abs(this.angleDiff) <= this.alignTolerance;
+      this.angleDiff = this.hasActiveTarget ? normalizeAngle(this.angle - this.targetLightAngle) : 0;
+      this.isAligned =
+        this.hasActiveTarget && Math.abs(this.angleDiff) <= this.alignTolerance + 1e-6;
+      this.alignmentQuality = this.isAligned
+        ? Math.max(0, Math.min(1, 1 - Math.abs(this.angleDiff) / Math.max(0.001, this.alignTolerance)))
+        : 0;
 
       if (!wasAligned && this.isAligned) {
-        this.lockFlashTimer = 0.35;
+        this.lockFlashTimer = 0.38;
+        this.lockHoldTime = 0;
         if (this.audio) this.audio.playAlignmentLock();
+      }
+      if (this.isAligned) {
+        this.lockHoldTime += dt;
+      } else {
+        this.lockHoldTime = 0;
       }
       this.lockFlashTimer = Math.max(0, this.lockFlashTimer - dt);
 
-      const desiredOpen = this.lightActive ? 1.0 : this.isAligned ? 0.44 : 0.18;
-      this.openAmount += (desiredOpen - this.openAmount) * Math.min(1, dt * 14);
-      this.bladeRotation = this.angle * 0.65 + (1 - this.openAmount) * 0.55;
-      this.innerBladeRotation = -this.angle * 1.15 - (1 - this.openAmount) * 0.45;
+      if (this.lightActive && this.hasActiveTarget && !this.isAligned) {
+        this.misalignedExposeTimer = Math.min(0.45, this.misalignedExposeTimer + dt * 2.6);
+      } else {
+        this.misalignedExposeTimer = Math.max(0, this.misalignedExposeTimer - dt * 2.4);
+      }
+
+      const desiredOpen = this.lightActive ? 1.0 : this.isAligned ? 0.46 : 0.18;
+      this.openAmount += (desiredOpen - this.openAmount) * (1 - Math.exp(-15 * dt));
+
+      const targetBladeRot = this.unwrappedAngle * 0.55 + (1 - this.openAmount) * 0.62;
+      const targetInnerRot = -this.unwrappedAngle * 0.95 - (1 - this.openAmount) * 0.52;
+      const bladeEase = 1 - Math.exp(-24 * dt);
+      this.bladeRotation += (targetBladeRot - this.bladeRotation) * bladeEase;
+      this.innerBladeRotation += (targetInnerRot - this.innerBladeRotation) * bladeEase;
     }
 
     closeShutter() {
@@ -1599,22 +1658,28 @@
       this.lightActive = false;
     }
 
-    render(ctx, cameraX, player, time) {
-      const center = this.getCenter(player);
+    render(ctx, cameraX, player, time, interpAlpha = 1) {
+      const center = this.getCenter(player, interpAlpha);
       const sx = Math.round(center.x - cameraX);
       const sy = Math.round(center.y);
       const outerRadius = this.shutterTier === 2 ? 26 : 24;
       const innerRadius = Math.max(4, Math.round(5 + this.openAmount * 13));
+      const nearTarget =
+        this.hasActiveTarget && !this.isAligned && Math.abs(this.angleDiff) <= this.alignTolerance * 2.2;
+      const misalignPulse = this.misalignedExposeTimer > 0 ? 0.55 + 0.45 * Math.sin(time * 18) : 0;
 
       // Glowing ambient halo around mechanical aperture
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      const glowR = this.isAligned ? outerRadius + 12 : outerRadius + 6;
+      const glowR = this.isAligned ? outerRadius + 13 : outerRadius + 6;
       const haloGrad = ctx.createRadialGradient(sx, sy, 4, sx, sy, glowR);
-      haloGrad.addColorStop(
-        0,
-        this.isAligned ? "rgba(110, 255, 200, 0.22)" : "rgba(82, 220, 255, 0.12)"
-      );
+      if (this.isAligned) {
+        haloGrad.addColorStop(0, `rgba(110, 255, 200, ${(0.22 + 0.12 * this.alignmentQuality).toFixed(2)})`);
+      } else if (this.misalignedExposeTimer > 0) {
+        haloGrad.addColorStop(0, `rgba(255, 110, 140, ${(0.18 * misalignPulse).toFixed(2)})`);
+      } else {
+        haloGrad.addColorStop(0, "rgba(82, 220, 255, 0.12)");
+      }
       haloGrad.addColorStop(1, "rgba(82, 220, 255, 0)");
       ctx.fillStyle = haloGrad;
       ctx.beginPath();
@@ -1627,13 +1692,13 @@
         const spread = this.shutterTier === 2 ? 0.17 : 0.22;
         const grad = ctx.createRadialGradient(sx, sy, 4, sx, sy, beamLen);
         if (this.isAligned) {
-          grad.addColorStop(0, "rgba(165, 255, 235, 0.62)");
+          grad.addColorStop(0, "rgba(165, 255, 235, 0.64)");
           grad.addColorStop(0.55, "rgba(82, 235, 255, 0.28)");
           grad.addColorStop(1, "rgba(82, 235, 255, 0)");
         } else {
-          grad.addColorStop(0, "rgba(255, 200, 110, 0.36)");
-          grad.addColorStop(0.6, "rgba(255, 165, 80, 0.12)");
-          grad.addColorStop(1, "rgba(255, 165, 80, 0)");
+          grad.addColorStop(0, "rgba(255, 145, 115, 0.42)");
+          grad.addColorStop(0.55, "rgba(255, 175, 90, 0.15)");
+          grad.addColorStop(1, "rgba(255, 140, 80, 0)");
         }
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -1644,8 +1709,8 @@
 
         // Animated light caustic ray streaks inside active cone
         ctx.strokeStyle = this.isAligned
-          ? "rgba(180, 255, 240, 0.38)"
-          : "rgba(255, 220, 150, 0.24)";
+          ? "rgba(180, 255, 240, 0.42)"
+          : "rgba(255, 165, 130, 0.30)";
         ctx.lineWidth = 1;
         for (let r = -1; r <= 1; r++) {
           const rayA = this.angle + r * spread * 0.48;
@@ -1671,7 +1736,9 @@
         const tickAngle = (i * Math.PI * 2) / 12;
         const r1 = outerRadius - 2;
         const r2 = outerRadius + 2;
-        ctx.strokeStyle = "rgba(120, 224, 255, 0.45)";
+        ctx.strokeStyle = this.isAligned
+          ? "rgba(110, 255, 200, 0.58)"
+          : "rgba(120, 224, 255, 0.45)";
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(Math.cos(tickAngle) * r1, Math.sin(tickAngle) * r1);
@@ -1679,21 +1746,26 @@
         ctx.stroke();
       }
 
+      // Tangentially overlapping iris shutter blades driven by continuous unwrapped rotation
+      const stepA = (Math.PI * 2) / this.bladeCount;
+      const bladeSweep = 0.24 + (1 - this.openAmount) * 0.52;
       for (let b = 0; b < this.bladeCount; b++) {
-        const baseA = this.bladeRotation + (b * Math.PI * 2) / this.bladeCount;
-        const nextA = baseA + (Math.PI * 2) / this.bladeCount;
-        const midA = (baseA + nextA) * 0.5 + (1 - this.openAmount) * 0.34;
+        const pinA = this.bladeRotation + b * stepA;
+        const shoulderA = pinA + stepA * 0.92;
+        const tipA = pinA + bladeSweep;
 
-        ctx.fillStyle = b % 2 === 0 ? "rgba(19, 64, 102, 0.72)" : "rgba(14, 48, 82, 0.72)";
+        ctx.fillStyle = b % 2 === 0 ? "rgba(19, 64, 102, 0.74)" : "rgba(14, 48, 82, 0.74)";
         ctx.strokeStyle = this.isAligned
-          ? "rgba(110, 255, 200, 0.84)"
-          : "rgba(92, 230, 255, 0.54)";
+          ? "rgba(110, 255, 200, 0.86)"
+          : this.misalignedExposeTimer > 0
+            ? "rgba(255, 130, 150, 0.68)"
+            : "rgba(92, 230, 255, 0.54)";
         ctx.lineWidth = 1;
 
         ctx.beginPath();
-        ctx.moveTo(Math.cos(baseA) * outerRadius, Math.sin(baseA) * outerRadius);
-        ctx.lineTo(Math.cos(nextA) * outerRadius, Math.sin(nextA) * outerRadius);
-        ctx.lineTo(Math.cos(midA) * innerRadius, Math.sin(midA) * innerRadius);
+        ctx.moveTo(Math.cos(pinA) * outerRadius, Math.sin(pinA) * outerRadius);
+        ctx.lineTo(Math.cos(shoulderA) * outerRadius, Math.sin(shoulderA) * outerRadius);
+        ctx.lineTo(Math.cos(tipA) * innerRadius, Math.sin(tipA) * innerRadius);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
@@ -1703,48 +1775,87 @@
         const subRadius = outerRadius - 7;
         const subInner = Math.max(3, innerRadius - 2);
         const subCount = 6;
+        const subStep = (Math.PI * 2) / subCount;
+        const subSweep = 0.28 + (1 - this.openAmount) * 0.44;
         for (let b = 0; b < subCount; b++) {
-          const baseA = this.innerBladeRotation + (b * Math.PI * 2) / subCount;
-          const nextA = baseA + (Math.PI * 2) / subCount;
-          const midA = (baseA + nextA) * 0.5 - (1 - this.openAmount) * 0.3;
+          const pinA = this.innerBladeRotation + b * subStep;
+          const shoulderA = pinA + subStep * 0.85;
+          const tipA = pinA - subSweep;
 
           ctx.strokeStyle = this.isAligned
             ? "rgba(180, 255, 235, 0.92)"
             : "rgba(148, 175, 255, 0.65)";
           ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.moveTo(Math.cos(baseA) * subRadius, Math.sin(baseA) * subRadius);
-          ctx.lineTo(Math.cos(midA) * subInner, Math.sin(midA) * subInner);
-          ctx.lineTo(Math.cos(nextA) * subRadius, Math.sin(nextA) * subRadius);
+          ctx.moveTo(Math.cos(pinA) * subRadius, Math.sin(pinA) * subRadius);
+          ctx.lineTo(Math.cos(tipA) * subInner, Math.sin(tipA) * subInner);
+          ctx.lineTo(Math.cos(shoulderA) * subRadius, Math.sin(shoulderA) * subRadius);
           ctx.stroke();
         }
       }
 
       if (this.hasActiveTarget) {
-        const pulse = 0.7 + 0.3 * Math.sin(time * 5);
-        ctx.strokeStyle = `rgba(255, 225, 130, ${(0.88 * pulse).toFixed(2)})`;
+        const minTargetA = this.targetLightAngle - this.alignTolerance;
+        const maxTargetA = this.targetLightAngle + this.alignTolerance;
+
+        if (!this.isAligned) {
+          // Clear angular error span from current iris angle to nearest target tolerance edge
+          const dirToTarget = -Math.sign(this.angleDiff);
+          const edgeA = this.targetLightAngle + Math.sign(this.angleDiff) * this.alignTolerance;
+          const spanDiff = normalizeAngle(edgeA - this.angle);
+          ctx.save();
+          ctx.strokeStyle = nearTarget
+            ? "rgba(255, 209, 102, 0.78)"
+            : `rgba(255, 107, 139, ${(0.55 + 0.35 * misalignPulse).toFixed(2)})`;
+          ctx.lineWidth = this.misalignedExposeTimer > 0 ? 2.5 : 1.5;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.arc(0, 0, outerRadius + 4, this.angle, this.angle + spanDiff, spanDiff < 0);
+          ctx.stroke();
+          ctx.restore();
+
+          // Tangent turn cue arrow at pointer tip showing shortest rotation direction
+          const cueA = this.angle + dirToTarget * 0.19;
+          const cx = Math.cos(cueA) * (outerRadius + 6);
+          const cy = Math.sin(cueA) * (outerRadius + 6);
+          ctx.fillStyle = nearTarget ? "#ffd166" : "#ff6b8b";
+          ctx.fillRect(Math.round(cx - 1.5), Math.round(cy - 1.5), 3, 3);
+        }
+
+        const pulse = 0.72 + 0.28 * Math.sin(time * 5);
+        ctx.strokeStyle = this.isAligned
+          ? "rgba(110, 255, 200, 0.95)"
+          : `rgba(255, 225, 130, ${(0.88 * pulse).toFixed(2)})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(
-          0,
-          0,
-          outerRadius + 4,
-          this.targetLightAngle - this.alignTolerance,
-          this.targetLightAngle + this.alignTolerance
-        );
+        ctx.arc(0, 0, outerRadius + 4, minTargetA, maxTargetA);
         ctx.stroke();
+
+        // Precision tolerance boundary detents
+        for (const edgeA of [minTargetA, maxTargetA]) {
+          const rIn = outerRadius + 1;
+          const rOut = outerRadius + (this.isAligned ? 8 : 6);
+          ctx.strokeStyle = this.isAligned ? "#6effc8" : "rgba(255, 225, 130, 0.85)";
+          ctx.lineWidth = this.isAligned ? 2 : 1;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(edgeA) * rIn, Math.sin(edgeA) * rIn);
+          ctx.lineTo(Math.cos(edgeA) * rOut, Math.sin(edgeA) * rOut);
+          ctx.stroke();
+        }
 
         const tx = Math.cos(this.targetLightAngle) * (outerRadius + 8);
         const ty = Math.sin(this.targetLightAngle) * (outerRadius + 8);
-        ctx.fillStyle = "#ffe58f";
+        ctx.fillStyle = this.isAligned ? "#6effc8" : "#ffe58f";
         ctx.fillRect(Math.round(tx - 2), Math.round(ty - 2), 4, 4);
       }
 
       const pointerColor = this.isAligned
         ? "#6effc8"
-        : Math.abs(this.angleDiff) <= this.alignTolerance * 2
+        : nearTarget
           ? "#ffd166"
-          : "#5ce6ff";
+          : this.hasActiveTarget
+            ? "#ff7a99"
+            : "#5ce6ff";
       const px1 = Math.cos(this.angle) * (innerRadius + 1);
       const py1 = Math.sin(this.angle) * (innerRadius + 1);
       const px2 = Math.cos(this.angle) * (outerRadius + 6);
@@ -1757,7 +1868,19 @@
       ctx.stroke();
 
       if (this.isAligned) {
-        ctx.strokeStyle = "rgba(110, 255, 200, 0.88)";
+        const lockPulse = 0.72 + 0.28 * Math.sin(time * 9);
+        ctx.strokeStyle = `rgba(110, 255, 200, ${(0.72 + 0.25 * this.alignmentQuality * lockPulse).toFixed(2)})`;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, outerRadius + 1, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Precision lock tip jewel
+        ctx.fillStyle = "#e8fff7";
+        ctx.fillRect(Math.round(px2 - 1.5), Math.round(py2 - 1.5), 3, 3);
+      } else if (this.misalignedExposeTimer > 0) {
+        // Misfire rejection ring when exposing while misaligned
+        ctx.strokeStyle = `rgba(255, 107, 139, ${(0.75 * misalignPulse).toFixed(2)})`;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.arc(0, 0, outerRadius + 1, 0, Math.PI * 2);
@@ -1766,7 +1889,7 @@
 
       // Lock snap flash ring
       if (this.lockFlashTimer > 0) {
-        const p = 1 - this.lockFlashTimer / 0.35;
+        const p = 1 - this.lockFlashTimer / 0.38;
         ctx.strokeStyle = `rgba(155, 255, 225, ${(1 - p).toFixed(2)})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -3286,8 +3409,9 @@
         this.input.clearPressed();
       }
 
+      this.aperture.setLocked(nextState !== GAME_STATES.PLAYING);
+
       if (nextState === GAME_STATES.PAUSED) {
-        this.aperture.closeShutter();
         this._updateHud();
       }
 
@@ -3677,20 +3801,32 @@
         this.aperture.lightActive && this.aperture.exposureRemaining > 2.0
       );
 
-      if (this.aperture.isAligned) {
+      if (!this.aperture.hasActiveTarget) {
+        this._setHudText("alignment", this.ui.hudAlignment, "READY");
+        this.ui.hudAlignment.classList.add("status-aligned");
+        this.ui.hudAlignment.classList.remove("status-warning");
+      } else if (this.aperture.isAligned) {
         this._setHudText(
           "alignment",
           this.ui.hudAlignment,
-          this.levelConfig.shutterTier === 2 ? "LOCKED (±9°)" : "ALIGNED"
+          `LOCKED (±${this.levelConfig.alignToleranceDeg}°)`
         );
         this.ui.hudAlignment.classList.add("status-aligned");
         this.ui.hudAlignment.classList.remove("status-warning");
       } else {
         const deg = Math.round((this.aperture.angleDiff * 180) / Math.PI);
         const sign = deg > 0 ? "+" : "";
-        this._setHudText("alignment", this.ui.hudAlignment, `OFF ${sign}${deg}°`);
+        const prefix = this.aperture.lightActive
+          ? "MISALIGNED"
+          : Math.abs(deg) <= this.levelConfig.alignToleranceDeg * 2.2
+            ? "NEAR"
+            : "OFF";
+        this._setHudText("alignment", this.ui.hudAlignment, `${prefix} ${sign}${deg}°`);
         this.ui.hudAlignment.classList.remove("status-aligned");
-        this.ui.hudAlignment.classList.toggle("status-warning", Math.abs(deg) <= 24);
+        this.ui.hudAlignment.classList.toggle(
+          "status-warning",
+          this.aperture.lightActive || Math.abs(deg) <= this.levelConfig.alignToleranceDeg * 2.2
+        );
       }
 
       this.ui.hudShadowBox.classList.remove("status-warning", "status-danger");
@@ -3782,7 +3918,7 @@
       if (showEntities) {
         this.shadow.render(ctx, camX, this.ambientTime);
         this.player.render(ctx, camX, this.ambientTime, alpha);
-        this.aperture.render(ctx, camX, this.player, this.ambientTime);
+        this.aperture.render(ctx, camX, this.player, this.ambientTime, alpha);
       }
 
       this.particles.renderWorldParticles(ctx, camX, this.ambientTime);
