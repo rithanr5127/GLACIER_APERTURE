@@ -373,7 +373,6 @@
         this.mouse.inCanvas = true;
         this.mouse.isDown = true;
         this.mouse.justClicked = true;
-        this.mouse.movedThisFrame = true;
       });
 
       window.addEventListener("mouseup", (event) => {
@@ -440,6 +439,9 @@
 
     setWorldWidth(width) {
       this.worldWidth = width;
+      for (const mote of this.motes) {
+        mote.x = Math.random() * this.worldWidth;
+      }
     }
 
     _initAmbient() {
@@ -1285,7 +1287,7 @@
         this.audio.playApertureTick();
       }
 
-      if (input.wasPressed("KeyF")) {
+      if (input.wasPressed("KeyF") && this.exposureRemaining > 0) {
         this.fToggled = !this.fToggled;
       }
 
@@ -2083,6 +2085,10 @@
             this.x = plat.x - this.width;
           } else if (this.vx < 0) {
             this.x = plat.x + plat.width;
+          } else if (plat.deltaX > 0) {
+            this.x = plat.x + plat.width;
+          } else if (plat.deltaX < 0) {
+            this.x = plat.x - this.width;
           }
           this.vx = 0;
         }
@@ -2359,7 +2365,7 @@
       this.camera = new Camera();
       this.aperture = new ApertureSystem(this.audio);
       this.shadow = new ShadowSystem();
-      this.player = new Player(48, 260, this.audio);
+      this.player = new Player(48, 264, this.audio);
 
       this.currentLevel = 1;
       this.levelConfig = LEVEL_CONFIGS[1];
@@ -2606,9 +2612,16 @@
       this.ui.victoryOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.VICTORY));
       this.ui.finalVictoryOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.FINAL_VICTORY));
 
+      if (nextState === GAME_STATES.PAUSED) {
+        this.aperture.closeShutter();
+      }
+
       this.audio.setGameplayIntensity(nextState === GAME_STATES.PLAYING);
 
-      if (nextState === GAME_STATES.PLAYING && document.activeElement instanceof HTMLElement) {
+      if (
+        (nextState === GAME_STATES.PLAYING || nextState === GAME_STATES.LEVEL_INTRO) &&
+        document.activeElement instanceof HTMLElement
+      ) {
         document.activeElement.blur();
       }
     }
@@ -2741,7 +2754,12 @@
       }
 
       if (this.state === GAME_STATES.LEVEL_INTRO) {
-        if (this.input.wasPressed("Enter") || this.input.wasPressed("Space")) {
+        const focusedButton =
+          document.activeElement && document.activeElement.tagName === "BUTTON";
+        if (
+          this.input.wasPressed("Space") ||
+          (this.input.wasPressed("Enter") && !focusedButton)
+        ) {
           this.beginLoadedLevel();
           return;
         }
