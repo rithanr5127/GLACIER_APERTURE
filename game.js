@@ -1027,11 +1027,15 @@
       }
     }
 
-    setTouchControl(action, isPressed) {
-      if (this.onUserGesture) this.onUserGesture();
-      this._lastTouchAt = performance.now();
-      this.touchDetected = true;
+    setTouchControl(action, isPressed, isTouchOrigin = true) {
       const active = Boolean(isPressed);
+      if (active) {
+        if (this.onUserGesture) this.onUserGesture();
+        if (isTouchOrigin) {
+          this._lastTouchAt = performance.now();
+          this.touchDetected = true;
+        }
+      }
 
       if (action === "jump") {
         this.touch.jump = active;
@@ -4942,61 +4946,61 @@
       };
 
       // Main Menu & Level Select
-      this.ui.btnStart.addEventListener("click", unlockAnd(() => this.showLevelIntro(1)));
-      this.ui.btnLevelSelect.addEventListener("click", unlockAnd(() => this.setState(GAME_STATES.LEVEL_SELECT)));
+      this._listen(this.ui.btnStart, "click", unlockAnd(() => this.showLevelIntro(1)));
+      this._listen(this.ui.btnLevelSelect, "click", unlockAnd(() => this.setState(GAME_STATES.LEVEL_SELECT)));
       if (this.ui.btnAchievements) {
-        this.ui.btnAchievements.addEventListener("click", unlockAnd(() => this.setState(GAME_STATES.ACHIEVEMENTS)));
+        this._listen(this.ui.btnAchievements, "click", unlockAnd(() => this.setState(GAME_STATES.ACHIEVEMENTS)));
       }
       if (this.ui.btnAchievementsBack) {
-        this.ui.btnAchievementsBack.addEventListener("click", unlockAnd(() => this.setState(GAME_STATES.MENU)));
+        this._listen(this.ui.btnAchievementsBack, "click", unlockAnd(() => this.setState(GAME_STATES.MENU)));
       }
-      this.ui.btnLevel1.addEventListener("click", unlockAnd(() => this.showLevelIntro(1)));
-      this.ui.btnLevel2.addEventListener("click", unlockAnd(() => this.showLevelIntro(2)));
-      this.ui.btnLevelSelectBack.addEventListener("click", unlockAnd(() => this.setState(GAME_STATES.MENU)));
+      this._listen(this.ui.btnLevel1, "click", unlockAnd(() => this.showLevelIntro(1)));
+      this._listen(this.ui.btnLevel2, "click", unlockAnd(() => this.showLevelIntro(2)));
+      this._listen(this.ui.btnLevelSelectBack, "click", unlockAnd(() => this.setState(GAME_STATES.MENU)));
 
       // Instructions / How To Play
-      this.ui.btnInstructions.addEventListener("click", unlockAnd(() => this.setState(GAME_STATES.INSTRUCTIONS)));
-      this.ui.btnInstructionsBack.addEventListener("click", unlockAnd(() => this.setState(GAME_STATES.MENU)));
-      this.ui.btnInstructionsStart.addEventListener("click", unlockAnd(() => this.showLevelIntro(1)));
+      this._listen(this.ui.btnInstructions, "click", unlockAnd(() => this.setState(GAME_STATES.INSTRUCTIONS)));
+      this._listen(this.ui.btnInstructionsBack, "click", unlockAnd(() => this.setState(GAME_STATES.MENU)));
+      this._listen(this.ui.btnInstructionsStart, "click", unlockAnd(() => this.showLevelIntro(1)));
 
       // Settings & Audio Controls
-      this.ui.btnSettings.addEventListener("click", unlockAnd(() => this.openSettings(GAME_STATES.MENU)));
-      this.ui.btnPauseSettings.addEventListener("click", unlockAnd(() => this.openSettings(GAME_STATES.PAUSED)));
-      this.ui.btnSettingsBack.addEventListener("click", unlockAnd(() => this.setState(this.settingsReturnState)));
+      this._listen(this.ui.btnSettings, "click", unlockAnd(() => this.openSettings(GAME_STATES.MENU)));
+      this._listen(this.ui.btnPauseSettings, "click", unlockAnd(() => this.openSettings(GAME_STATES.PAUSED)));
+      this._listen(this.ui.btnSettingsBack, "click", unlockAnd(() => this.setState(this.settingsReturnState)));
 
-      this.ui.sliderMasterVol.addEventListener("input", () => {
+      this._listen(this.ui.sliderMasterVol, "input", () => {
         this.audio.unlock();
         const pct = Number(this.ui.sliderMasterVol.value);
         this.ui.valMasterVol.textContent = `${pct}%`;
         this.audio.setMasterVolume(pct / 100);
       });
-      this.ui.sliderSfxVol.addEventListener("input", () => {
+      this._listen(this.ui.sliderSfxVol, "input", () => {
         this.audio.unlock();
         const pct = Number(this.ui.sliderSfxVol.value);
         this.ui.valSfxVol.textContent = `${pct}%`;
         this.audio.setSfxVolume(pct / 100);
       });
-      this.ui.sliderMusicVol.addEventListener("input", () => {
+      this._listen(this.ui.sliderMusicVol, "input", () => {
         this.audio.unlock();
         const pct = Number(this.ui.sliderMusicVol.value);
         this.ui.valMusicVol.textContent = `${pct}%`;
         this.audio.setMusicVolume(pct / 100);
       });
 
-      this.ui.btnQualityHigh.addEventListener("click", unlockAnd(() => this._setGraphicsQuality("high"), { debounceMs: 0 }));
-      this.ui.btnQualityBalanced.addEventListener("click", unlockAnd(() => this._setGraphicsQuality("balanced"), { debounceMs: 0 }));
+      this._listen(this.ui.btnQualityHigh, "click", unlockAnd(() => this._setGraphicsQuality("high"), { debounceMs: 0 }));
+      this._listen(this.ui.btnQualityBalanced, "click", unlockAnd(() => this._setGraphicsQuality("balanced"), { debounceMs: 0 }));
 
       // Audio & Fullscreen quick toggles
-      this.ui.btnHudAudio.addEventListener("click", unlockAnd(() => {
+      this._listen(this.ui.btnHudAudio, "click", unlockAnd(() => {
         this._toggleMuteUI();
         if (this.ui.btnHudAudio instanceof HTMLElement) this.ui.btnHudAudio.blur();
       }, { debounceMs: 0 }));
-      this.ui.btnMenuAudio.addEventListener("click", unlockAnd(() => this._toggleMuteUI(), { debounceMs: 0 }));
-      this.ui.btnMenuFullscreen.addEventListener("click", unlockAnd(() => this._toggleFullscreen()));
-      this.ui.btnSettingsFullscreen.addEventListener("click", unlockAnd(() => this._toggleFullscreen()));
+      this._listen(this.ui.btnMenuAudio, "click", unlockAnd(() => this._toggleMuteUI(), { debounceMs: 0 }));
+      this._listen(this.ui.btnMenuFullscreen, "click", unlockAnd(() => this._toggleFullscreen()));
+      this._listen(this.ui.btnSettingsFullscreen, "click", unlockAnd(() => this._toggleFullscreen()));
 
       if (this.ui.btnResetProgress) {
-        this.ui.btnResetProgress.addEventListener("click", unlockAnd(() => {
+        this._listen(this.ui.btnResetProgress, "click", unlockAnd(() => {
           if (this.ui.resetStatusMsg) this.ui.resetStatusMsg.classList.add("hidden");
           if (this.ui.resetConfirmBox) {
             this.ui.resetConfirmBox.classList.remove("hidden");
@@ -5007,7 +5011,7 @@
         }, { debounceMs: 0, blurOnClick: false }));
       }
       if (this.ui.btnResetCancel) {
-        this.ui.btnResetCancel.addEventListener("click", unlockAnd(() => {
+        this._listen(this.ui.btnResetCancel, "click", unlockAnd(() => {
           if (this.ui.resetConfirmBox) this.ui.resetConfirmBox.classList.add("hidden");
           if (this.ui.btnResetProgress && typeof this.ui.btnResetProgress.focus === "function") {
             this.ui.btnResetProgress.focus();
@@ -5015,7 +5019,7 @@
         }, { debounceMs: 0, blurOnClick: false }));
       }
       if (this.ui.btnResetConfirm) {
-        this.ui.btnResetConfirm.addEventListener("click", unlockAnd(() => {
+        this._listen(this.ui.btnResetConfirm, "click", unlockAnd(() => {
           this.progression.reset();
           this.completedLevels.clear();
           this._achievementQueue = [];
@@ -5037,24 +5041,24 @@
       }
 
       // Level Intro, Pause, Fail, Victory
-      this.ui.btnIntroMenu.addEventListener("click", unlockAnd(() => this.returnToMenu()));
-      this.ui.btnIntroBegin.addEventListener("click", unlockAnd(() => this.beginLoadedLevel()));
+      this._listen(this.ui.btnIntroMenu, "click", unlockAnd(() => this.returnToMenu()));
+      this._listen(this.ui.btnIntroBegin, "click", unlockAnd(() => this.beginLoadedLevel()));
 
-      this.ui.btnHudPause.addEventListener("click", unlockAnd(() => {
+      this._listen(this.ui.btnHudPause, "click", unlockAnd(() => {
         if (this.ui.btnHudPause instanceof HTMLElement) this.ui.btnHudPause.blur();
         if (this.state === GAME_STATES.PLAYING) {
           this.setState(GAME_STATES.PAUSED);
         }
       }));
-      this.ui.btnResume.addEventListener("click", unlockAnd(() => {
+      this._listen(this.ui.btnResume, "click", unlockAnd(() => {
         if (this.state === GAME_STATES.PAUSED) {
           this.setState(GAME_STATES.PLAYING);
         }
       }));
 
-      this.ui.btnRestart.addEventListener("click", unlockAnd(() => this.restartCurrentLevel()));
-      this.ui.btnMainMenu.addEventListener("click", unlockAnd(() => this.returnToMenu()));
-      this.ui.btnFailRetry.addEventListener("click", unlockAnd(() => {
+      this._listen(this.ui.btnRestart, "click", unlockAnd(() => this.restartCurrentLevel()));
+      this._listen(this.ui.btnMainMenu, "click", unlockAnd(() => this.returnToMenu()));
+      this._listen(this.ui.btnFailRetry, "click", unlockAnd(() => {
         if (this.checkpointRespawnAllowed && this.activeCheckpoint) {
           this.retryFromCheckpoint();
         } else {
@@ -5062,19 +5066,19 @@
         }
       }));
       if (this.ui.btnFailRestartFull) {
-        this.ui.btnFailRestartFull.addEventListener("click", unlockAnd(() => this.restartCurrentLevel()));
+        this._listen(this.ui.btnFailRestartFull, "click", unlockAnd(() => this.restartCurrentLevel()));
       }
-      this.ui.btnFailMenu.addEventListener("click", unlockAnd(() => this.returnToMenu()));
-      this.ui.btnNextLevel.addEventListener("click", unlockAnd(() => this.showLevelIntro(2)));
-      this.ui.btnVictoryReplay.addEventListener("click", unlockAnd(() => this.restartCurrentLevel()));
-      this.ui.btnVictoryMenu.addEventListener("click", unlockAnd(() => this.returnToMenu()));
-      this.ui.btnFinalReplayAll.addEventListener("click", unlockAnd(() => this.showLevelIntro(1)));
-      this.ui.btnFinalReplayL2.addEventListener("click", unlockAnd(() => this.showLevelIntro(2)));
+      this._listen(this.ui.btnFailMenu, "click", unlockAnd(() => this.returnToMenu()));
+      this._listen(this.ui.btnNextLevel, "click", unlockAnd(() => this.showLevelIntro(2)));
+      this._listen(this.ui.btnVictoryReplay, "click", unlockAnd(() => this.restartCurrentLevel()));
+      this._listen(this.ui.btnVictoryMenu, "click", unlockAnd(() => this.returnToMenu()));
+      this._listen(this.ui.btnFinalReplayAll, "click", unlockAnd(() => this.showLevelIntro(1)));
+      this._listen(this.ui.btnFinalReplayL2, "click", unlockAnd(() => this.showLevelIntro(2)));
       if (this.ui.btnFinalMenu) {
-        this.ui.btnFinalMenu.addEventListener("click", unlockAnd(() => this.returnToMenu()));
+        this._listen(this.ui.btnFinalMenu, "click", unlockAnd(() => this.returnToMenu()));
       }
       if (this.ui.btnDismissOrientation) {
-        this.ui.btnDismissOrientation.addEventListener("click", unlockAnd(() => {
+        this._listen(this.ui.btnDismissOrientation, "click", unlockAnd(() => {
           this._orientationDismissed = true;
           this._handleResize();
         }, { debounceMs: 0 }));
@@ -5092,7 +5096,7 @@
       };
       this._touchButtons = touchButtons;
 
-      const recomputeTouchAction = (action) => {
+      const recomputeTouchAction = (action, isTouchOrigin = true) => {
         let held = false;
         for (const a of activeTouchPointers.values()) {
           if (a === action) {
@@ -5102,14 +5106,14 @@
         }
         const btn = touchButtons[action];
         if (btn) btn.classList.toggle("is-active", held);
-        this.input.setTouchControl(action, held);
+        this.input.setTouchControl(action, held, isTouchOrigin);
       };
 
       const releasePointer = (pointerId) => {
         if (!activeTouchPointers.has(pointerId)) return;
         const action = activeTouchPointers.get(pointerId);
         activeTouchPointers.delete(pointerId);
-        recomputeTouchAction(action);
+        recomputeTouchAction(action, false);
       };
 
       const clearAllTouchPointers = () => {
@@ -5117,7 +5121,7 @@
         activeTouchPointers.clear();
         for (const [action, btn] of Object.entries(touchButtons)) {
           if (btn) btn.classList.remove("is-active");
-          this.input.setTouchControl(action, false);
+          this.input.setTouchControl(action, false, false);
         }
       };
 
@@ -5136,17 +5140,18 @@
           ev.preventDefault();
           revealTouchUI();
         };
-        this.ui.touchControls.addEventListener("touchstart", stopTouchGesture, { passive: false });
-        this.ui.touchControls.addEventListener("touchmove", stopTouchGesture, { passive: false });
-        this.ui.touchControls.addEventListener("contextmenu", (ev) => ev.preventDefault());
+        this._listen(this.ui.touchControls, "touchstart", stopTouchGesture, { passive: false });
+        this._listen(this.ui.touchControls, "touchmove", stopTouchGesture, { passive: false });
+        this._listen(this.ui.touchControls, "contextmenu", (ev) => ev.preventDefault());
       }
 
       const bindTouchHold = (el, action) => {
         if (!el) return;
-        el.addEventListener("pointerdown", (ev) => {
+        this._listen(el, "pointerdown", (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
           this.audio.unlock();
+          const isTouch = ev.pointerType !== "mouse";
           if (ev.pointerType === "touch" || ev.pointerType === "pen") {
             revealTouchUI();
           }
@@ -5159,7 +5164,7 @@
               // Ignore synthetic pointer events without active capture
             }
           }
-          recomputeTouchAction(action);
+          recomputeTouchAction(action, isTouch);
         });
 
         const endPointer = (ev) => {
@@ -5171,9 +5176,9 @@
           releasePointer(pid);
         };
 
-        el.addEventListener("pointerup", endPointer);
-        el.addEventListener("pointercancel", endPointer);
-        el.addEventListener("lostpointercapture", endPointer);
+        this._listen(el, "pointerup", endPointer);
+        this._listen(el, "pointercancel", endPointer);
+        this._listen(el, "lostpointercapture", endPointer);
       };
 
       this._listen(window, "pointerup", (ev) => {
@@ -6573,11 +6578,14 @@
   }
 
   window.addEventListener("DOMContentLoaded", () => {
+    if (window.__glacierApertureInstance) return;
     const game = new GlacierApertureGame();
+    window.__glacierApertureInstance = game;
     window.addEventListener(
       "unload",
       () => {
         game.destroy();
+        window.__glacierApertureInstance = null;
       },
       { once: true }
     );

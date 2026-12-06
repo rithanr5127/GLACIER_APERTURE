@@ -1396,13 +1396,46 @@ kbd {
     justify-content: flex-end;
   }
 
+  .overlay {
+    padding: 8px 12px;
+  }
+
   .panel {
-    padding: 10px 14px;
+    padding: 9px 14px;
   }
 
   .game-title {
-    font-size: 1.35rem;
+    font-size: 1.3rem;
     margin-bottom: 4px;
+  }
+
+  .panel-title {
+    font-size: 1.15rem;
+    margin-bottom: 4px;
+  }
+
+  .game-subtitle,
+  .panel-desc {
+    font-size: 0.76rem;
+    line-height: 1.35;
+    margin-bottom: 8px;
+  }
+
+  .menu-progress-pill {
+    margin-bottom: 6px;
+    padding: 3px 9px;
+    font-size: 0.62rem;
+  }
+
+  .btn-hero {
+    min-height: 42px;
+    padding: 7px 14px;
+    font-size: 0.84rem;
+  }
+
+  .results-grid {
+    margin: 6px 0 8px;
+    gap: 6px;
   }
 
   .title-divider,
