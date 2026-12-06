@@ -2672,6 +2672,95 @@
   }
 
   /**
+   * Safe ledge checkpoint pylon saving spawn position & captured silhouette state.
+   */
+  class CheckpointMarker {
+    constructor(id, x, y, label = "CHECKPOINT") {
+      this.id = id;
+      this.x = x;
+      this.y = y;
+      this.label = label;
+      this.reset();
+    }
+
+    reset() {
+      this.activated = false;
+      this.activationAnim = 0;
+    }
+
+    checkActivation(player, particles, audio) {
+      if (this.activated || !player) return false;
+      const pcx = player.x + player.width * 0.5;
+      const pBottom = player.y + player.height;
+      const inZone = Math.abs(pcx - this.x) <= 22 && Math.abs(pBottom - this.y) <= 28;
+      if (!inZone) return false;
+
+      this.activated = true;
+      this.activationAnim = 1.0;
+      if (particles) {
+        particles.spawnLightPulse(this.x, this.y - 18, "#6effc8");
+        particles.spawnSnowBurst(this.x, this.y - 14, 14, 85, -70, "#8cffda");
+        particles.spawnFloatingText(this.x, this.y - 34, "CHECKPOINT SAVED!", "#6effc8");
+      }
+      if (audio) {
+        audio.playAlignmentLock();
+      }
+      return true;
+    }
+
+    update(dt) {
+      if (this.activationAnim > 0) {
+        this.activationAnim = Math.max(0, this.activationAnim - dt * 1.4);
+      }
+    }
+
+    render(ctx, cameraX, time) {
+      const sx = Math.round(this.x - cameraX);
+      if (sx < -40 || sx > CONFIG.WIDTH + 40) return;
+      const sy = Math.round(this.y);
+      const pulse = 0.72 + 0.28 * Math.sin(time * 4.5 + this.id);
+
+      // Base pedestal & mast
+      ctx.fillStyle = "#103258";
+      ctx.fillRect(sx - 6, sy - 4, 12, 4);
+      ctx.fillStyle = "#1d5182";
+      ctx.fillRect(sx - 2, sy - 26, 4, 22);
+
+      if (this.activated) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const glow = ctx.createRadialGradient(sx, sy - 24, 1, sx, sy - 24, 18);
+        glow.addColorStop(0, `rgba(110, 255, 200, ${(0.55 * pulse).toFixed(2)})`);
+        glow.addColorStop(1, "rgba(110, 255, 200, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(sx, sy - 24, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.fillStyle = "#6effc8";
+        ctx.fillRect(sx - 4, sy - 28, 8, 7);
+        ctx.fillStyle = "#e8fff7";
+        ctx.fillRect(sx - 2, sy - 26, 4, 3);
+
+        if (this.activationAnim > 0) {
+          const p = 1 - this.activationAnim;
+          ctx.strokeStyle = `rgba(110, 255, 200, ${(1 - p).toFixed(2)})`;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(sx, sy - 24, 8 + p * 20, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else {
+        ctx.fillStyle = "rgba(92, 210, 255, 0.55)";
+        ctx.fillRect(sx - 3, sy - 27, 6, 5);
+        ctx.fillStyle = "#091b33";
+        ctx.fillRect(sx - 1, sy - 25, 2, 2);
+      }
+    }
+  }
+
+  /**
    * Exit Aperture Portal: unlocks once all level silhouettes are captured.
    */
   class ExitPortal {
@@ -2695,7 +2784,7 @@
       );
     }
 
-    render(ctx, cameraX, time) {
+    render(ctx, cameraX, time, remainingRequired = 0) {
       const sx = Math.round(this.x - cameraX);
       if (sx < -60 || sx > CONFIG.WIDTH + 60) return;
       const sy = Math.round(this.y);
@@ -2735,6 +2824,14 @@
         ctx.beginPath();
         ctx.arc(sx, cy, 12, 0, Math.PI * 2);
         ctx.stroke();
+
+        if (remainingRequired > 0) {
+          ctx.font = "bold 7px Consolas, monospace";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#ffd166";
+          ctx.fillText(`LOCKED (${remainingRequired} LEFT)`, sx, sy - 56);
+          ctx.textAlign = "left";
+        }
       }
     }
   }
@@ -3326,10 +3423,12 @@
         btnPauseSettings: document.getElementById("btn-pause-settings"),
         btnMainMenu: document.getElementById("btn-main-menu"),
         btnFailRetry: document.getElementById("btn-fail-retry"),
+        btnFailRestartFull: document.getElementById("btn-fail-restart-full"),
         btnFailMenu: document.getElementById("btn-fail-menu"),
         btnNextLevel: document.getElementById("btn-next-level"),
         btnVictoryReplay: document.getElementById("btn-victory-replay"),
         btnVictoryMenu: document.getElementById("btn-victory-menu"),
+        victoryNote: document.getElementById("victory-note"),
         btnFinalReplayAll: document.getElementById("btn-final-replay-all"),
         btnFinalReplayL2: document.getElementById("btn-final-replay-l2"),
         btnFinalMenu: document.getElementById("btn-final-menu"),
@@ -3354,10 +3453,15 @@
       this.cornices = [];
       this.solidPlatforms = [];
       this.beacons = [];
+      this.checkpoints = [];
       this.silhouettes = [];
       this.hazards = [];
       this.exitPortal = null;
       this.tutorialSigns = [];
+      this.activeCheckpoint = null;
+      this.checkpointRespawnAllowed = false;
+      this.checkpointRetryCount = 0;
+      this.completedLevels = new Set();
 
       this.state = GAME_STATES.MENU;
       this.settingsReturnState = GAME_STATES.MENU;
@@ -3437,6 +3541,11 @@
         new SilhouetteTarget(2, 1054, 244, -125, cfg.captureDuration),
       ];
 
+      this.checkpoints = [
+        new CheckpointMarker(1, 648, 232, "RIDGE RELAY"),
+        new CheckpointMarker(2, 1094, 244, "BRIDGE APPROACH"),
+      ];
+
       this.exitPortal = new ExitPortal(1496, 188);
 
       this.tutorialSigns = [
@@ -3510,6 +3619,12 @@
         new SilhouetteTarget(1, 472, 236, -42, cfg.captureDuration),
         new SilhouetteTarget(2, 1188, 252, -138, cfg.captureDuration),
         new SilhouetteTarget(3, 1756, 230, -72, cfg.captureDuration),
+      ];
+
+      this.checkpoints = [
+        new CheckpointMarker(1, 506, 236, "SECTOR ALPHA"),
+        new CheckpointMarker(2, 1228, 252, "ICEFIELD CENTRAL"),
+        new CheckpointMarker(3, 1808, 230, "SUMMIT GATE"),
       ];
 
       this.exitPortal = new ExitPortal(2280, 180);
@@ -3607,7 +3722,16 @@
 
       this.ui.btnRestart.addEventListener("click", unlockAnd(() => this.restartCurrentLevel()));
       this.ui.btnMainMenu.addEventListener("click", unlockAnd(() => this.returnToMenu()));
-      this.ui.btnFailRetry.addEventListener("click", unlockAnd(() => this.restartCurrentLevel()));
+      this.ui.btnFailRetry.addEventListener("click", unlockAnd(() => {
+        if (this.checkpointRespawnAllowed && this.activeCheckpoint) {
+          this.retryFromCheckpoint();
+        } else {
+          this.restartCurrentLevel();
+        }
+      }));
+      if (this.ui.btnFailRestartFull) {
+        this.ui.btnFailRestartFull.addEventListener("click", unlockAnd(() => this.restartCurrentLevel()));
+      }
       this.ui.btnFailMenu.addEventListener("click", unlockAnd(() => this.returnToMenu()));
       this.ui.btnNextLevel.addEventListener("click", unlockAnd(() => this.showLevelIntro(2)));
       this.ui.btnVictoryReplay.addEventListener("click", unlockAnd(() => this.restartCurrentLevel()));
@@ -3810,9 +3934,13 @@
       this.levelBannerTimer = 2.4;
       this.feedbackTimer = 0;
       this._hudCache = {};
+      this.activeCheckpoint = null;
+      this.checkpointRespawnAllowed = false;
+      this.checkpointRetryCount = 0;
       if (this.ui.hudFeedback) {
         this.ui.hudFeedback.classList.add("hidden");
       }
+      this.player.setSpawn(this.levelConfig.spawnX, this.levelConfig.spawnY, this.levelConfig.worldWidth);
       this.player.reset();
       this.aperture.reset();
       this.shadow.reset(this.player);
@@ -3820,6 +3948,9 @@
       this.particles.clearDynamic();
       for (const c of this.cornices) {
         c.reset();
+      }
+      for (const cp of this.checkpoints) {
+        cp.reset();
       }
       for (const s of this.silhouettes) {
         s.reset();
@@ -3831,39 +3962,137 @@
       this._updateHud();
     }
 
+    _saveCheckpointSnapshot(cp) {
+      const capturedIds = new Set();
+      for (const s of this.silhouettes) {
+        if (s.captured) capturedIds.add(s.id);
+      }
+      this.activeCheckpoint = {
+        id: cp.id,
+        label: cp.label,
+        spawnX: Math.round(cp.x - this.player.width * 0.5),
+        spawnY: cp.y - this.player.height,
+        capturedIds,
+        exposureRemaining: this.aperture.exposureRemaining,
+        elapsedPlayTime: this.elapsedPlayTime,
+      };
+    }
+
+    retryFromCheckpoint() {
+      if (!this.activeCheckpoint) {
+        this.restartCurrentLevel();
+        return;
+      }
+      const cp = this.activeCheckpoint;
+      this.checkpointRetryCount += 1;
+      this.physicsAccumulator = 0;
+      this.interpAlpha = 1;
+      this.elapsedPlayTime = cp.elapsedPlayTime;
+      this._hudCache = {};
+
+      this.player.setSpawn(cp.spawnX, cp.spawnY, this.levelConfig.worldWidth);
+      this.player.reset();
+      this.aperture.reset();
+      this.aperture.exposureRemaining = cp.exposureRemaining;
+      this.shadow.reset(this.player);
+      this.hazards = [];
+      this.particles.clearDynamic();
+
+      for (const c of this.cornices) {
+        c.reset();
+      }
+      for (const marker of this.checkpoints) {
+        marker.activated = marker.id <= cp.id;
+        marker.activationAnim = marker.id === cp.id ? 0.65 : 0;
+      }
+      for (const s of this.silhouettes) {
+        if (cp.capturedIds.has(s.id)) {
+          s.captured = true;
+          s.captureProgress = 1;
+          s.displayProgress = 1;
+          s.captureElapsed = s.captureDuration;
+          s.captureAnimProgress = 1;
+          s.captureFlashTimer = 0;
+          s.isReceivingBeam = false;
+        } else {
+          s.reset();
+        }
+      }
+
+      if (this.exitPortal) {
+        this.exitPortal.unlocked =
+          this.silhouettes.length > 0 && this.silhouettes.every((s) => s.captured);
+      }
+
+      this.camera.reset(this.player.x, this.player.y);
+      this.transitionAlpha = 0.72;
+      this.particles.spawnSnowBurst(this.player.x + 7, this.player.y + 12, 14, 95, -80, "#8cffda");
+      this.showFeedback(`CHECKPOINT RESPAWN // ${cp.label}`, 2.2);
+      this.setState(GAME_STATES.PLAYING);
+      this._updateHud();
+    }
+
     startLevel(levelId) {
       this.loadLevel(levelId);
-      this.transitionAlpha = 0.85;
+      this.transitionAlpha = 0.92;
       this.setState(GAME_STATES.PLAYING);
     }
 
     restartCurrentLevel() {
       this.resetRun();
-      this.transitionAlpha = 0.7;
+      this.transitionAlpha = 0.78;
       this.particles.spawnSnowBurst(this.player.x + 7, this.player.y + 12, 14, 95, -80);
+      this.showFeedback(`SECTOR 0${this.currentLevel} RESTARTED`, 1.8);
       this.setState(GAME_STATES.PLAYING);
     }
 
     returnToMenu() {
       this.loadLevel(1);
+      this.transitionAlpha = 0.65;
       this.setState(GAME_STATES.MENU);
     }
 
     _triggerFail(title, reason) {
-      this.aperture.closeShutter();
+      this.aperture.closeShutter(true);
       this.ui.failTitle.textContent = title;
       this.ui.failReason.textContent = reason;
-      this.ui.btnFailRetry.textContent = `Retry Level ${this.currentLevel} [R]`;
+
+      const cp = this.activeCheckpoint;
+      const uncapturedLeft = this.silhouettes.some((s) => !cp || !cp.capturedIds.has(s.id));
+      const canUseCheckpoint =
+        Boolean(cp) &&
+        title !== "EXPOSURE DEPLETED" &&
+        (!uncapturedLeft || cp.exposureRemaining >= 0.85);
+      this.checkpointRespawnAllowed = canUseCheckpoint;
+
+      if (canUseCheckpoint) {
+        this.ui.btnFailRetry.textContent = `Retry Checkpoint (${cp.label}) [R]`;
+        if (this.ui.btnFailRestartFull) {
+          this.ui.btnFailRestartFull.classList.remove("hidden");
+        }
+      } else {
+        this.ui.btnFailRetry.textContent = `Retry Level ${this.currentLevel} [R]`;
+        if (this.ui.btnFailRestartFull) {
+          this.ui.btnFailRestartFull.classList.add("hidden");
+        }
+      }
+
       this._updateHud();
       this.setState(GAME_STATES.FAILED);
     }
 
     _triggerLevelComplete() {
-      this.aperture.closeShutter();
-      const captured = this.silhouettes.filter((s) => s.captured).length;
+      const allCaptured =
+        this.silhouettes.length > 0 && this.silhouettes.every((s) => s.captured);
+      if (!allCaptured) return;
+
+      this.aperture.closeShutter(true);
+      this.completedLevels.add(this.currentLevel);
+      const captured = this.silhouettes.length;
       const total = this.silhouettes.length;
       const timeStr = this._formatTime(this.elapsedPlayTime);
       const expStr = `${this.aperture.exposureRemaining.toFixed(1)}s`;
+      this.transitionAlpha = 0.45;
       this._updateHud();
 
       if (this.currentLevel === 1) {
@@ -3871,6 +4100,12 @@
         this.ui.victoryTime.textContent = timeStr;
         this.ui.victorySilhouettes.textContent = `${captured} / ${total}`;
         this.ui.victoryExposure.textContent = expStr;
+        if (this.ui.victoryNote) {
+          this.ui.victoryNote.textContent =
+            this.checkpointRetryCount === 0
+              ? "Clean sweep — zero falls! Proceed deeper into the Alpine Icefield."
+              : `All silhouettes captured (${this.checkpointRetryCount} checkpoint recovery). Proceed to the Alpine Icefield.`;
+        }
         this.setState(GAME_STATES.VICTORY);
       } else {
         this.audio.playVictory(true);
@@ -3963,7 +4198,11 @@
           this.state === GAME_STATES.VICTORY ||
           this.state === GAME_STATES.FINAL_VICTORY)
       ) {
-        this.restartCurrentLevel();
+        if (this.state === GAME_STATES.FAILED && this.checkpointRespawnAllowed && this.activeCheckpoint) {
+          this.retryFromCheckpoint();
+        } else {
+          this.restartCurrentLevel();
+        }
         return;
       }
 
@@ -4051,16 +4290,29 @@
           const activeTarget = this._getNearestUncapturedSilhouette();
           this.aperture.update(stepDt, this.input, this.player, this.camera.x, activeTarget, this.camera.y);
 
+          for (const cp of this.checkpoints) {
+            cp.update(stepDt);
+            if (cp.checkActivation(this.player, this.particles, this.audio)) {
+              this._saveCheckpointSnapshot(cp);
+              this.showFeedback(`CHECKPOINT SAVED // ${cp.label}`, 2.2);
+            }
+          }
+
           for (const s of this.silhouettes) {
             const justCaptured = s.update(stepDt, this.player, this.aperture, this.particles);
             if (justCaptured) {
               this.aperture.closeShutter(true);
               this.audio.playCapture();
+              // Sync checkpoint progress if captured alongside the active checkpoint ledge
+              if (this.activeCheckpoint && s.x <= this.activeCheckpoint.spawnX + 64) {
+                this.activeCheckpoint.capturedIds.add(s.id);
+                this.activeCheckpoint.exposureRemaining = this.aperture.exposureRemaining;
+              }
               const nowCaptured = this.silhouettes.filter((item) => item.captured).length;
               if (nowCaptured === this.silhouettes.length) {
-                this.showFeedback("EXIT PORTAL UNLOCKED", 2.6);
+                this.showFeedback("ALL SILHOUETTES CAPTURED // PORTAL UNLOCKED", 2.6);
               } else {
-                this.showFeedback(`CHECKPOINT // SILHOUETTE ${nowCaptured}/${this.silhouettes.length}`, 2.2);
+                this.showFeedback(`SILHOUETTE ${nowCaptured}/${this.silhouettes.length} CAPTURED`, 2.2);
               }
             }
           }
@@ -4208,8 +4460,8 @@
       if (this.exitPortal && this.exitPortal.unlocked) {
         objectiveText =
           this.currentLevel === 1
-            ? "All silhouettes captured! Enter the glowing Exit Aperture ahead."
-            : "All 3 silhouettes captured! Reach the Summit Exit Portal for Final Victory.";
+            ? "All silhouettes captured (2/2)! Enter the glowing Exit Aperture ahead →"
+            : "All 3 silhouettes captured (3/3)! Reach the Summit Exit Portal →";
       } else if (nearest && nearest.isPlayerInRange(this.player)) {
         if (!this.aperture.isAligned) {
           objectiveText = this.aperture.lightActive
@@ -4221,12 +4473,10 @@
         } else {
           objectiveText = "Aligned! Press [F] or hold [Click] to expose and capture silhouette.";
         }
-      } else if (this.currentLevel === 2) {
-        objectiveText = `Capture ${totalCount - capturedCount} remaining silhouette(s). Evade moving cornices & your 3s shadow.`;
-      } else if (capturedCount === 0) {
-        objectiveText = "Move [A/D] & Jump [SPACE] to reach Silhouette #1. Outrun your 3s shadow.";
-      } else {
-        objectiveText = "Cross the bridge to Silhouette #2 while keeping ahead of your shadow.";
+      } else if (nearest) {
+        const dirCue = nearest.x >= this.player.x ? "ahead →" : "← behind";
+        const distM = Math.max(1, Math.round(Math.abs(nearest.x - this.player.x) / 10));
+        objectiveText = `Objective ${capturedCount}/${totalCount}: Reach Silhouette #${nearest.id} (${distM}m ${dirCue}) • Outrun your 3s shadow.`;
       }
       this._setHudText("objective", this.ui.hudObjective, objectiveText);
     }
@@ -4258,6 +4508,10 @@
         beacon.render(ctx, camX, this.ambientTime);
       }
 
+      for (const cp of this.checkpoints) {
+        cp.render(ctx, camX, this.ambientTime);
+      }
+
       for (const platform of this.platforms) {
         platform.render(ctx, camX);
       }
@@ -4270,7 +4524,8 @@
         hazard.render(ctx, camX, alpha);
       }
 
-      this.exitPortal.render(ctx, camX, this.ambientTime);
+      const remainingSilhouettes = this.silhouettes.filter((s) => !s.captured).length;
+      this.exitPortal.render(ctx, camX, this.ambientTime, remainingSilhouettes);
 
       for (const silhouette of this.silhouettes) {
         silhouette.render(ctx, camX, this.player, this.aperture, this.ambientTime);
@@ -4308,9 +4563,24 @@
       }
 
       if (this.transitionAlpha > 0) {
-        ctx.fillStyle = `rgba(2, 8, 22, ${this.transitionAlpha.toFixed(3)})`;
-        ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+        this._renderTransition(ctx);
       }
+    }
+
+    _renderTransition(ctx) {
+      const a = Math.max(0, Math.min(1, this.transitionAlpha));
+      ctx.save();
+      ctx.fillStyle = `rgba(2, 8, 22, ${a.toFixed(3)})`;
+      ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+      // Glacial iris aperture wipe ring opening smoothly as transition fades
+      const radius = Math.max(18, (1 - a) * CONFIG.WIDTH * 0.72);
+      ctx.strokeStyle = `rgba(92, 230, 255, ${(a * 0.45).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(CONFIG.WIDTH * 0.5, CONFIG.HEIGHT * 0.5, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     _renderLevelBanner(ctx) {
