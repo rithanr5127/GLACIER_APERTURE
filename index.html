@@ -406,7 +406,17 @@
 
           <div class="achievements-grid" id="achievements-list"></div>
 
+          <div class="reset-confirm-box ach-reset-box hidden" id="ach-reset-confirm-box" role="alertdialog" aria-label="Confirm reset achievements and progress">
+            <p class="reset-confirm-copy">Erase all earned achievements, Aurora Prism Core reward, best times, and sector completions?</p>
+            <div class="reset-confirm-actions reset-confirm-actions-center">
+              <button type="button" id="btn-ach-reset-confirm" class="btn btn-danger btn-compact">Confirm Reset</button>
+              <button type="button" id="btn-ach-reset-cancel" class="btn btn-ghost btn-compact">Cancel</button>
+            </div>
+          </div>
+          <p class="reset-status-msg ach-reset-status hidden" id="ach-reset-status-msg" role="status"></p>
+
           <div class="button-row">
+            <button type="button" id="btn-ach-reset" class="btn btn-danger-outline">Reset Achievements</button>
             <button type="button" id="btn-achievements-back" class="btn btn-primary">Back to Menu</button>
           </div>
         </div>

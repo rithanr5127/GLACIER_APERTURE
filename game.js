@@ -5348,6 +5348,11 @@
         btnResetConfirm: document.getElementById("btn-reset-confirm"),
         btnResetCancel: document.getElementById("btn-reset-cancel"),
         resetStatusMsg: document.getElementById("reset-status-msg"),
+        btnAchReset: document.getElementById("btn-ach-reset"),
+        achResetConfirmBox: document.getElementById("ach-reset-confirm-box"),
+        btnAchResetConfirm: document.getElementById("btn-ach-reset-confirm"),
+        btnAchResetCancel: document.getElementById("btn-ach-reset-cancel"),
+        achResetStatusMsg: document.getElementById("ach-reset-status-msg"),
         achievementToast: document.getElementById("achievement-toast"),
         achToastMedal: document.getElementById("ach-toast-medal"),
         achToastEyebrow: document.getElementById("ach-toast-eyebrow"),
@@ -5730,6 +5735,8 @@
       this._listen(this.ui.btnLevelSelect, "click", unlockAnd(() => this.setState(GAME_STATES.LEVEL_SELECT)));
       if (this.ui.btnAchievements) {
         this._listen(this.ui.btnAchievements, "click", unlockAnd(() => {
+          if (this.ui.achResetConfirmBox) this.ui.achResetConfirmBox.classList.add("hidden");
+          if (this.ui.achResetStatusMsg) this.ui.achResetStatusMsg.classList.add("hidden");
           this.setState(GAME_STATES.ACHIEVEMENTS);
           this._syncProgressionUI();
         }));
@@ -5840,25 +5847,31 @@
       }
       if (this.ui.btnResetConfirm) {
         this._listen(this.ui.btnResetConfirm, "click", unlockAnd(() => {
-          this.progression.reset();
-          this._achievementQueue = [];
-          this._achievementToastTimer = 0;
-          this._activeToastItem = null;
-          this.closeAwardInspector();
-          if (this.ui.achievementToast) {
-            this.ui.achievementToast.classList.add("hidden");
-            this.ui.achievementToast.classList.remove("is-legendary");
-            this.ui.achievementToast.setAttribute("aria-hidden", "true");
+          this._performProgressReset("settings");
+        }, { debounceMs: 0, blurOnClick: false }));
+      }
+      if (this.ui.btnAchReset) {
+        this._listen(this.ui.btnAchReset, "click", unlockAnd(() => {
+          if (this.ui.achResetStatusMsg) this.ui.achResetStatusMsg.classList.add("hidden");
+          if (this.ui.achResetConfirmBox) {
+            this.ui.achResetConfirmBox.classList.remove("hidden");
+            if (this.ui.btnAchResetCancel && typeof this.ui.btnAchResetCancel.focus === "function") {
+              this.ui.btnAchResetCancel.focus();
+            }
           }
-          if (this.ui.resetConfirmBox) this.ui.resetConfirmBox.classList.add("hidden");
-          if (this.ui.resetStatusMsg) {
-            this.ui.resetStatusMsg.textContent = "All saved records & achievements cleared.";
-            this.ui.resetStatusMsg.classList.remove("hidden");
+        }, { debounceMs: 0, blurOnClick: false }));
+      }
+      if (this.ui.btnAchResetCancel) {
+        this._listen(this.ui.btnAchResetCancel, "click", unlockAnd(() => {
+          if (this.ui.achResetConfirmBox) this.ui.achResetConfirmBox.classList.add("hidden");
+          if (this.ui.btnAchReset && typeof this.ui.btnAchReset.focus === "function") {
+            this.ui.btnAchReset.focus();
           }
-          this._syncProgressionUI();
-          if (this.ui.btnResetProgress && typeof this.ui.btnResetProgress.focus === "function") {
-            this.ui.btnResetProgress.focus();
-          }
+        }, { debounceMs: 0, blurOnClick: false }));
+      }
+      if (this.ui.btnAchResetConfirm) {
+        this._listen(this.ui.btnAchResetConfirm, "click", unlockAnd(() => {
+          this._performProgressReset("archive");
         }, { debounceMs: 0, blurOnClick: false }));
       }
 
@@ -6025,6 +6038,41 @@
       bindTouchHold(this.ui.touchRotCcw, "rotCcw");
       bindTouchHold(this.ui.touchRotCw, "rotCw");
       bindTouchHold(this.ui.touchExpose, "expose");
+    }
+
+    _performProgressReset(source = "settings") {
+      this.progression.reset();
+      this._achievementQueue = [];
+      this._achievementToastTimer = 0;
+      this._activeToastItem = null;
+      this.closeAwardInspector();
+      if (this.ui.achievementToast) {
+        this.ui.achievementToast.classList.add("hidden");
+        this.ui.achievementToast.classList.remove("is-legendary");
+        this.ui.achievementToast.setAttribute("aria-hidden", "true");
+      }
+      if (this.ui.resetConfirmBox) this.ui.resetConfirmBox.classList.add("hidden");
+      if (this.ui.achResetConfirmBox) this.ui.achResetConfirmBox.classList.add("hidden");
+
+      const statusText = "All saved records, achievements & Aurora Prism Core reward cleared.";
+      if (source === "archive") {
+        if (this.ui.achResetStatusMsg) {
+          this.ui.achResetStatusMsg.textContent = statusText;
+          this.ui.achResetStatusMsg.classList.remove("hidden");
+        }
+        if (this.ui.btnAchReset && typeof this.ui.btnAchReset.focus === "function") {
+          this.ui.btnAchReset.focus();
+        }
+      } else {
+        if (this.ui.resetStatusMsg) {
+          this.ui.resetStatusMsg.textContent = statusText;
+          this.ui.resetStatusMsg.classList.remove("hidden");
+        }
+        if (this.ui.btnResetProgress && typeof this.ui.btnResetProgress.focus === "function") {
+          this.ui.btnResetProgress.focus();
+        }
+      }
+      this._syncProgressionUI();
     }
 
     openSettings(returnState) {

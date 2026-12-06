@@ -1654,6 +1654,15 @@ kbd {
   gap: 8px;
 }
 
+.reset-confirm-actions-center {
+  justify-content: center;
+}
+
+.ach-reset-box,
+.ach-reset-status {
+  margin-top: 12px;
+}
+
 .reset-status-msg {
   font-family: var(--font-mono);
   font-size: 0.68rem;
