@@ -915,6 +915,14 @@
         this._tone(freq * 0.5, freq * 0.5, 0.32, "sine", 0.07, i * 0.09);
       });
     }
+
+    playUiClick() {
+      if (!this.ctx || this.muted || this.destroyed) return;
+      const now = this.ctx.currentTime;
+      if (now - (this.lastUiClickTime || -10) < 0.08) return;
+      this.lastUiClickTime = now;
+      this._tone(1046.5, 1318.5, 0.036, "sine", 0.042);
+    }
   }
 
   /**
@@ -1846,27 +1854,37 @@
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
       const bandCount = isIcefield ? (quality === "balanced" ? 2 : 4) : (quality === "balanced" ? 2 : 3);
-      const colWidth = quality === "balanced" ? 16 : 8;
+      const stepX = quality === "balanced" ? 32 : 20;
       const camPhase = cameraX * 0.002;
       for (let b = 0; b < bandCount; b++) {
-        const baseY = (isIcefield ? 34 : 46) + b * 20;
-        const alpha = 0.045 + (b === 1 ? 0.03 : 0.015);
+        const baseY = (isIcefield ? 36 : 48) + b * 22;
+        const alpha = 0.055 + (b === 1 ? 0.032 : 0.016);
         if (isIcefield) {
           ctx.fillStyle = b % 2 === 0 ? "#48d2ff" : "#9478ff";
-          ctx.globalAlpha = b % 2 === 0 ? alpha : alpha * 0.95;
+          ctx.globalAlpha = b % 2 === 0 ? alpha : alpha * 0.92;
         } else {
           ctx.fillStyle = b % 2 === 0 ? "#3cd7ff" : "#69f5e4";
           ctx.globalAlpha = alpha;
         }
-        const tBand = time * (0.45 + b * 0.1) + camPhase + b;
-        const tCos = -time * 0.3 + b * 2;
+        const tBand = time * (0.42 + b * 0.1) + camPhase + b;
+        const tCos = -time * 0.28 + b * 2;
         const tHeight = time + b;
-        for (let x = 0; x < CONFIG.WIDTH; x += colWidth) {
-          const wave = Math.sin(x * 0.015 + tBand) * 14 + Math.cos(x * 0.032 + tCos) * 7;
-          const height = 22 + Math.sin(x * 0.02 + tHeight) * 10;
-          const y = Math.round(baseY + wave);
-          ctx.fillRect(x, y, colWidth, Math.max(8, Math.round(height)));
+
+        ctx.beginPath();
+        for (let x = 0; x <= CONFIG.WIDTH + stepX; x += stepX) {
+          const cx = Math.min(CONFIG.WIDTH, x);
+          const wave = Math.sin(cx * 0.014 + tBand) * 15 + Math.cos(cx * 0.029 + tCos) * 7;
+          const yTop = baseY + wave;
+          if (x === 0) ctx.moveTo(cx, yTop);
+          else ctx.lineTo(cx, yTop);
         }
+        for (let x = CONFIG.WIDTH; x >= 0; x -= stepX) {
+          const wave = Math.sin(x * 0.014 + tBand) * 15 + Math.cos(x * 0.029 + tCos) * 7;
+          const h = 24 + Math.sin(x * 0.021 + tHeight) * 10;
+          ctx.lineTo(x, baseY + wave + h);
+        }
+        ctx.closePath();
+        ctx.fill();
       }
       ctx.restore();
     }
@@ -1876,26 +1894,44 @@
         const baseLeft = Math.round(peak.x - (offsetX % 960));
         for (let wrap = -1; wrap <= 1; wrap++) {
           const x = baseLeft + wrap * 960;
-          if (x + peak.width < -20 || x > CONFIG.WIDTH + 20) continue;
+          if (x + peak.width < -24 || x > CONFIG.WIDTH + 24) continue;
 
-          const midX = x + Math.round(peak.width * 0.5);
+          const midX = x + Math.round(peak.width * 0.48);
           const rightX = x + peak.width;
+          const shoulderX = x + Math.round(peak.width * 0.22);
+          const shoulderY = peak.topY + Math.round((CONFIG.HEIGHT - peak.topY) * 0.34);
+          const leeSpurX = x + Math.round(peak.width * 0.74);
+          const leeSpurY = peak.topY + Math.round((CONFIG.HEIGHT - peak.topY) * 0.42);
 
+          // Main shadowed alpine massif polygon
           ctx.fillStyle = bodyColor;
           ctx.beginPath();
           ctx.moveTo(x, CONFIG.HEIGHT);
+          ctx.lineTo(shoulderX, shoulderY);
           ctx.lineTo(midX, peak.topY);
+          ctx.lineTo(leeSpurX, leeSpurY);
           ctx.lineTo(rightX, CONFIG.HEIGHT);
           ctx.closePath();
           ctx.fill();
 
+          // Sunlit snow-covered windward glacier slope (left face)
           ctx.fillStyle = highlightColor;
           ctx.beginPath();
           ctx.moveTo(midX, peak.topY);
-          ctx.lineTo(midX - Math.round(peak.width * 0.16), peak.topY + 46);
-          ctx.lineTo(midX + 6, peak.topY + 62);
+          ctx.lineTo(shoulderX, shoulderY);
+          ctx.lineTo(shoulderX + Math.round(peak.width * 0.14), shoulderY + 34);
+          ctx.lineTo(midX + 5, peak.topY + 58);
+          ctx.lineTo(midX + 2, peak.topY + 18);
           ctx.closePath();
           ctx.fill();
+
+          // Subtle sunlit snow ridge rim edge
+          ctx.strokeStyle = "rgba(180, 236, 255, 0.22)";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(shoulderX, shoulderY);
+          ctx.lineTo(midX, peak.topY);
+          ctx.stroke();
         }
       }
     }
@@ -1914,18 +1950,42 @@
           const h = 95 + (i % 2) * 24;
           const topY = baseY - h;
 
+          // Beveled carved arctic stone obelisk with angled snow cap
           ctx.fillStyle = "#0b2442";
-          ctx.fillRect(sx, topY, 24, h + 80);
-          ctx.fillStyle = "#143c68";
-          ctx.fillRect(sx, topY, 4, h + 80);
+          ctx.beginPath();
+          ctx.moveTo(sx + 2, topY + 6);
+          ctx.lineTo(sx + 12, topY - 4);
+          ctx.lineTo(sx + 24, topY + 4);
+          ctx.lineTo(sx + 26, baseY + 80);
+          ctx.lineTo(sx, baseY + 80);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = "#164373";
+          ctx.beginPath();
+          ctx.moveTo(sx + 2, topY + 6);
+          ctx.lineTo(sx + 12, topY - 4);
+          ctx.lineTo(sx + 10, baseY + 80);
+          ctx.lineTo(sx, baseY + 80);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = "#bceeff";
+          ctx.beginPath();
+          ctx.moveTo(sx + 1, topY + 6);
+          ctx.lineTo(sx + 12, topY - 5);
+          ctx.lineTo(sx + 23, topY + 3);
+          ctx.lineTo(sx + 12, topY);
+          ctx.closePath();
+          ctx.fill();
 
           const pulse = 0.55 + 0.45 * Math.sin(time * 2.2 + i * 1.4);
           ctx.fillStyle = "#5ce8ff";
-          ctx.globalAlpha = 0.45 * pulse;
-          ctx.fillRect(sx + 10, topY + 14, 4, 34);
-          ctx.fillRect(sx + 8, topY + 54, 8, 2);
+          ctx.globalAlpha = 0.48 * pulse;
+          ctx.fillRect(sx + 10, topY + 14, 3, 34);
+          ctx.fillRect(sx + 8, topY + 54, 7, 2);
           if (highDetail) {
-            const wispY = Math.round(((time * 16 + i * 19) % 24));
+            const wispY = Math.round((time * 16 + i * 19) % 24);
             ctx.fillRect(sx + 11, topY + 10 - wispY, 2, 2);
           }
           ctx.globalAlpha = 1;
@@ -1944,17 +2004,32 @@
           if (sx < -120 || sx > CONFIG.WIDTH + 120) continue;
 
           const archH = 62 + (i % 2) * 18;
+          // Hanging glacial ice stalactite arch
           ctx.fillStyle = "#0a2042";
-          ctx.fillRect(sx, 0, 26, archH);
-          ctx.fillStyle = "#1c4b82";
-          ctx.fillRect(sx, 0, 5, archH);
+          ctx.beginPath();
+          ctx.moveTo(sx, 0);
+          ctx.lineTo(sx + 28, 0);
+          ctx.lineTo(sx + 22, archH - 12);
+          ctx.lineTo(sx + 13, archH + 6);
+          ctx.lineTo(sx + 4, archH - 8);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = "#1d4f8a";
+          ctx.beginPath();
+          ctx.moveTo(sx, 0);
+          ctx.lineTo(sx + 11, 0);
+          ctx.lineTo(sx + 13, archH + 6);
+          ctx.lineTo(sx + 4, archH - 8);
+          ctx.closePath();
+          ctx.fill();
 
           const pulse = 0.5 + 0.5 * Math.sin(time * 2.6 + i * 1.8);
           ctx.fillStyle = "#73dcff";
-          ctx.globalAlpha = 0.28 * pulse;
-          ctx.fillRect(sx + 9, 10, 6, 26);
+          ctx.globalAlpha = 0.32 * pulse;
+          ctx.fillRect(sx + 10, 10, 4, 24);
           if (highDetail) {
-            const dripY = Math.round(((time * 14 + i * 11) % 18));
+            const dripY = Math.round((time * 14 + i * 11) % 18);
             ctx.fillRect(sx + 12, archH + dripY, 2, 2);
           }
           ctx.globalAlpha = 1;
@@ -2027,63 +2102,107 @@
       const sx = Math.round(this.x - cameraX);
       if (sx + this.width < -16 || sx > CONFIG.WIDTH + 16) return;
       const sy = Math.round(this.y);
+      const isBridge = this.variant === "bridge";
 
-      const iy = sy + this.height;
-      ctx.fillStyle = "#2b73a3";
-      for (let i = 0; i < this.icicles.length; i++) {
-        const icicle = this.icicles[i];
-        ctx.fillRect(sx + icicle.offsetX, iy, icicle.width, Math.ceil(icicle.length * 0.55));
+      // Batched pointed sculptural icicles beneath the glacier shelf
+      if (this.icicles.length > 0) {
+        const iy = sy + this.height - 1;
+        ctx.fillStyle = "#2b73a3";
+        ctx.beginPath();
+        for (let i = 0; i < this.icicles.length; i++) {
+          const ic = this.icicles[i];
+          const ix = sx + ic.offsetX;
+          ctx.moveTo(ix, iy);
+          ctx.lineTo(ix + ic.width + 1, iy);
+          ctx.lineTo(ix + ic.width * 0.45, iy + ic.length);
+          ctx.closePath();
+        }
+        ctx.fill();
+
+        ctx.fillStyle = "#92edff";
+        ctx.beginPath();
+        for (let i = 0; i < this.icicles.length; i++) {
+          const ic = this.icicles[i];
+          const ix = sx + ic.offsetX;
+          ctx.moveTo(ix, iy);
+          ctx.lineTo(ix + 1.5, iy);
+          ctx.lineTo(ix + ic.width * 0.45, iy + ic.length);
+          ctx.closePath();
+        }
+        ctx.fill();
       }
-      ctx.fillStyle = "#76e4ff";
-      for (let i = 0; i < this.icicles.length; i++) {
-        const icicle = this.icicles[i];
-        ctx.fillRect(sx + icicle.offsetX, iy, 1, icicle.length);
+
+      // Layered vertical ice slab gradient (cached per height & bridge/ledge variant)
+      const cache = getCtxRenderCache(ctx);
+      const gradKey = `plat_${isBridge ? "b" : "i"}_${this.height}`;
+      let slabGrad = cache ? cache[gradKey] : null;
+      if (!slabGrad) {
+        slabGrad = ctx.createLinearGradient(0, 0, 0, this.height);
+        if (isBridge) {
+          slabGrad.addColorStop(0, "#1f6196");
+          slabGrad.addColorStop(0.48, "#123b63");
+          slabGrad.addColorStop(1, "#081c36");
+        } else {
+          slabGrad.addColorStop(0, "#1a5285");
+          slabGrad.addColorStop(0.5, "#0d2b4d");
+          slabGrad.addColorStop(1, "#061428");
+        }
+        if (cache) cache[gradKey] = slabGrad;
       }
 
-      ctx.fillStyle = this.variant === "bridge" ? "#113558" : "#0b223f";
-      ctx.fillRect(sx, sy, this.width, this.height);
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.fillStyle = slabGrad;
+      ctx.fillRect(0, 3, this.width, Math.max(4, this.height - 3));
 
-      ctx.fillStyle = "#184975";
-      ctx.fillRect(sx + 1, sy + 5, this.width - 2, Math.max(4, this.height - 9));
-
-      // Animated ice reflections undulating subtly inside glacier facets
-      const shimmerPulse = 0.14 + 0.1 * Math.sin(time * 1.9 + this.x * 0.02);
-      ctx.fillStyle = "#82ecff";
-      ctx.globalAlpha = shimmerPulse;
-      for (let gx = 10; gx < this.width - 12; gx += 26) {
-        ctx.fillRect(sx + gx, sy + 7, 6, 3);
-        ctx.fillRect(sx + gx + 2, sy + 10, 4, 3);
+      // Diagonal crystalline ice strata veins & subsurface refraction
+      const shimmerPulse = 0.16 + 0.08 * Math.sin(time * 1.9 + this.x * 0.02);
+      ctx.fillStyle = `rgba(130, 236, 255, ${shimmerPulse.toFixed(2)})`;
+      ctx.beginPath();
+      for (let gx = 10; gx < this.width - 14; gx += 28) {
+        ctx.moveTo(gx, 6);
+        ctx.lineTo(gx + 10, 6);
+        ctx.lineTo(gx + 4, Math.min(this.height - 3, 18));
+        ctx.lineTo(gx - 4, Math.min(this.height - 3, 18));
+        ctx.closePath();
       }
-      ctx.globalAlpha = 1;
+      ctx.fill();
 
-      // Sweeping specular frost glint across top snow cap & crystal crust
-      ctx.fillStyle = "#b9f4ff";
-      ctx.fillRect(sx, sy, this.width, 4);
-      ctx.fillStyle = "#eefcff";
-      ctx.fillRect(sx + 1, sy, this.width - 2, 2);
+      // Craggy bottom shadow bevel
+      ctx.fillStyle = "#040f20";
+      ctx.fillRect(0, this.height - 2, this.width, 2);
 
+      // Sculpted overhanging top snow crust with gentle natural drifts
+      ctx.fillStyle = "#bfefff";
+      ctx.beginPath();
+      ctx.moveTo(0, 4);
+      ctx.lineTo(0, 1);
+      ctx.quadraticCurveTo(3, 0, 6, 0);
+      ctx.lineTo(this.width - 6, 0);
+      ctx.quadraticCurveTo(this.width - 3, 0, this.width, 1);
+      ctx.lineTo(this.width, 4);
+      for (let nx = this.width - 8; nx >= 6; nx -= 14) {
+        ctx.quadraticCurveTo(nx + 4, 6.5, nx, 4.2);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      // Sunlit crisp snow rim
+      ctx.fillStyle = "#f0fcff";
+      ctx.fillRect(2, 0, Math.max(2, this.width - 4), 2);
+
+      // Traveling specular ice sheen across snow cap
       if (this.width >= 24) {
         const sweepSpan = this.width + 28;
         const sweepPos = ((time * 34 + this.x * 0.35) % sweepSpan) - 14;
-        const rx = Math.max(1, Math.round(sweepPos));
-        const rw = Math.min(10, this.width - 1 - rx);
+        const rx = Math.max(2, Math.round(sweepPos));
+        const rw = Math.min(12, this.width - 2 - rx);
         if (rw > 0) {
-          ctx.fillStyle = "#ffffff";
-          ctx.globalAlpha = 0.45;
-          ctx.fillRect(sx + rx, sy, rw, 2);
-          ctx.globalAlpha = 1;
+          ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+          ctx.fillRect(rx, 0, rw, 2);
         }
       }
-
-      ctx.fillStyle = "#7fe2ff";
-      for (let nx = 4; nx < this.width - 6; nx += 12) {
-        ctx.fillRect(sx + nx, sy + 4, 5, 2);
-      }
-
-      ctx.fillStyle = "#061529";
-      ctx.fillRect(sx, sy + this.height - 2, this.width, 2);
-      ctx.fillRect(sx, sy + 3, 1, this.height - 3);
-      ctx.fillRect(sx + this.width - 1, sy + 3, 1, this.height - 3);
+      ctx.restore();
     }
   }
 
@@ -2183,20 +2302,56 @@
       if (sx + this.width < -12 || sx > CONFIG.WIDTH + 12) return;
       const sy = Math.round(ry);
 
-      // Subtle icy speed streak above falling shard
-      ctx.fillStyle = "rgba(180, 245, 255, 0.28)";
-      ctx.fillRect(sx + 1, sy - 5, Math.max(2, this.width - 2), 5);
+      if (this.kind === "clump") {
+        // Tumbling frosted snow boulder
+        const cx = sx + this.width * 0.5;
+        const cy = sy + this.height * 0.5;
+        const r = Math.max(3, Math.min(this.width, this.height) * 0.5);
+        ctx.fillStyle = "rgba(180, 240, 255, 0.24)";
+        ctx.beginPath();
+        ctx.moveTo(cx - r * 0.7, sy);
+        ctx.lineTo(cx, sy - 6);
+        ctx.lineTo(cx + r * 0.7, sy);
+        ctx.closePath();
+        ctx.fill();
 
-      ctx.fillStyle = "#8ce9ff";
-      ctx.fillRect(sx, sy, this.width, this.height - 2);
-      ctx.fillStyle = "#eefcff";
-      ctx.fillRect(sx + 1, sy + 1, Math.max(2, this.width - 3), Math.max(2, this.height - 5));
-      // Tapered icicle tip
-      ctx.fillStyle = "#4fbbe0";
-      ctx.fillRect(sx + 1, sy + this.height - 2, Math.max(2, this.width - 2), 2);
-      if (this.width >= 6) {
-        ctx.fillStyle = "#bdf4ff";
-        ctx.fillRect(sx + Math.floor(this.width * 0.5) - 1, sy + this.height - 1, 2, 2);
+        ctx.fillStyle = "#4fa8d6";
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, TWO_PI);
+        ctx.fill();
+        ctx.fillStyle = "#ddf9ff";
+        ctx.beginPath();
+        ctx.arc(cx - r * 0.18, cy - r * 0.2, r * 0.68, 0, TWO_PI);
+        ctx.fill();
+      } else {
+        // Tapered glacial icicle shard with speed streak and crystal spine
+        const cx = sx + this.width * 0.5;
+        ctx.fillStyle = "rgba(180, 245, 255, 0.28)";
+        ctx.beginPath();
+        ctx.moveTo(cx - this.width * 0.35, sy);
+        ctx.lineTo(cx, sy - 7);
+        ctx.lineTo(cx + this.width * 0.35, sy);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#2b8ec2";
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + this.width, sy);
+        ctx.lineTo(sx + this.width * 0.78, sy + this.height * 0.52);
+        ctx.lineTo(cx, sy + this.height);
+        ctx.lineTo(sx + this.width * 0.22, sy + this.height * 0.52);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#dcfbff";
+        ctx.beginPath();
+        ctx.moveTo(sx + 1, sy + 1);
+        ctx.lineTo(cx + 0.5, sy + 1);
+        ctx.lineTo(cx, sy + this.height - 2);
+        ctx.lineTo(sx + this.width * 0.26, sy + this.height * 0.45);
+        ctx.closePath();
+        ctx.fill();
       }
     }
   }
@@ -2445,17 +2600,40 @@
         ctx.restore();
       }
 
-      ctx.fillStyle = flash ? "#ff9f43" : "#1d5b8c";
-      ctx.fillRect(sx, sy, this.width, this.height);
+      ctx.fillStyle = flash ? "#c96f2d" : "#154670";
+      ctx.beginPath();
+      ctx.moveTo(sx, sy + 2);
+      ctx.lineTo(sx + this.width, sy + 2);
+      ctx.lineTo(sx + this.width - 2, sy + this.height);
+      ctx.lineTo(sx + 2, sy + this.height);
+      ctx.closePath();
+      ctx.fill();
 
-      ctx.fillStyle = flash ? "#ffd8a8" : "#c7f5ff";
-      ctx.fillRect(sx, sy, this.width, 4);
+      // Overhanging scalloped snow lip
+      ctx.fillStyle = flash ? "#ffe0b2" : "#ddf8ff";
+      ctx.beginPath();
+      ctx.moveTo(sx - 1, sy + 3);
+      ctx.quadraticCurveTo(sx + this.width * 0.25, sy - 1, sx + this.width * 0.5, sy + 1);
+      ctx.quadraticCurveTo(sx + this.width * 0.78, sy - 1, sx + this.width + 1, sy + 3);
+      ctx.lineTo(sx + this.width, sy + 6);
+      ctx.lineTo(sx, sy + 6);
+      ctx.closePath();
+      ctx.fill();
 
       if (isWarning) {
-        const crackH = Math.max(3, Math.round((this.height - 3) * (0.35 + 0.65 * this.warningRatio)));
-        ctx.fillStyle = "#ff4f7b";
-        ctx.fillRect(sx + Math.round(this.width * 0.32), sy + 3, 2, crackH);
-        ctx.fillRect(sx + Math.round(this.width * 0.66), sy + 2, 2, crackH);
+        const crackH = Math.max(4, Math.round((this.height - 3) * (0.4 + 0.6 * this.warningRatio)));
+        ctx.strokeStyle = "#ff4f7b";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        const c1x = sx + Math.round(this.width * 0.32);
+        const c2x = sx + Math.round(this.width * 0.66);
+        ctx.moveTo(c1x, sy + 3);
+        ctx.lineTo(c1x - 2, sy + 3 + crackH * 0.55);
+        ctx.lineTo(c1x + 1, sy + 3 + crackH);
+        ctx.moveTo(c2x, sy + 2);
+        ctx.lineTo(c2x + 2, sy + 2 + crackH * 0.5);
+        ctx.lineTo(c2x - 1, sy + 2 + crackH);
+        ctx.stroke();
 
         // Countdown fuse bar showing time remaining until collapse
         const fuseW = Math.max(2, Math.round((this.width - 4) * (1 - this.warningRatio)));
@@ -2465,13 +2643,18 @@
         ctx.font = "bold 9px Consolas, monospace";
         ctx.textAlign = "center";
         ctx.fillStyle = this.warningRatio > 0.65 ? "#ff5c7f" : "#ffd166";
-        ctx.fillText("!", sx + Math.round(this.width * 0.5), sy - 4);
+        ctx.fillText("!", sx + Math.round(this.width * 0.5), sy - 5);
         ctx.textAlign = "left";
       } else {
-        ctx.fillStyle = "#76e4ff";
-        for (let ix = 4; ix < this.width - 6; ix += 10) {
-          ctx.fillRect(sx + ix, sy + this.height, 3, 5);
+        ctx.fillStyle = "#8ce9ff";
+        ctx.beginPath();
+        for (let ix = 5; ix < this.width - 5; ix += 9) {
+          ctx.moveTo(sx + ix - 1.5, sy + this.height);
+          ctx.lineTo(sx + ix + 1.5, sy + this.height);
+          ctx.lineTo(sx + ix, sy + this.height + 6);
+          ctx.closePath();
         }
+        ctx.fill();
       }
     }
   }
@@ -2508,13 +2691,42 @@
       ctx.fill();
       ctx.restore();
 
-      const h = Math.round(14 * this.scale);
+      const h = Math.round(16 * this.scale);
+      const w = Math.round(5 * this.scale);
+      // Frost base mound
+      ctx.fillStyle = "#0e3156";
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, w + 3, 3, 0, Math.PI, TWO_PI);
+      ctx.fill();
+
+      // Side & central faceted crystal spires
       ctx.fillStyle = "#1d7fb3";
-      ctx.fillRect(sx - 4, sy - h + 4, 8, h - 4);
-      ctx.fillStyle = "#5ee6ff";
-      ctx.fillRect(sx - 3, sy - h + 2, 6, h - 2);
-      ctx.fillStyle = "#d9fbff";
-      ctx.fillRect(sx - 1, sy - h, 2, h - 2);
+      ctx.beginPath();
+      ctx.moveTo(sx - w, sy);
+      ctx.lineTo(sx - w * 0.65, sy - h * 0.65);
+      ctx.lineTo(sx - 1, sy - h * 0.35);
+      ctx.lineTo(sx, sy - h);
+      ctx.lineTo(sx + w * 0.85, sy - h * 0.58);
+      ctx.lineTo(sx + w, sy);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#7deeff";
+      ctx.beginPath();
+      ctx.moveTo(sx - w * 0.45, sy);
+      ctx.lineTo(sx, sy - h);
+      ctx.lineTo(sx + w * 0.35, sy - h * 0.48);
+      ctx.lineTo(sx + w * 0.25, sy);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#ebfcff";
+      ctx.beginPath();
+      ctx.moveTo(sx - 1.2, sy - 2);
+      ctx.lineTo(sx, sy - h + 1);
+      ctx.lineTo(sx + 1.4, sy - h * 0.4);
+      ctx.closePath();
+      ctx.fill();
     }
   }
 
@@ -3225,30 +3437,79 @@
         ? -Math.round(Math.sin(Math.min(1, this.captureAnimProgress) * Math.PI * 0.5) * 3)
         : 0;
 
-      ctx.fillStyle = "#0e2c4f";
-      ctx.fillRect(sx - 12, sy - 40, 24, 40);
-      ctx.fillStyle = "#1a4d7d";
-      ctx.fillRect(sx - 10, sy - 38, 20, 36);
+      // Sculpted hexagonal-bevel ice prism base
+      ctx.fillStyle = "#0b2545";
+      ctx.beginPath();
+      ctx.moveTo(sx - 13, sy);
+      ctx.lineTo(sx - 12, sy - 33);
+      ctx.lineTo(sx, sy - 43);
+      ctx.lineTo(sx + 12, sy - 33);
+      ctx.lineTo(sx + 13, sy);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#164878";
+      ctx.beginPath();
+      ctx.moveTo(sx - 10, sy - 2);
+      ctx.lineTo(sx - 9, sy - 32);
+      ctx.lineTo(sx, sy - 40);
+      ctx.lineTo(sx + 9, sy - 32);
+      ctx.lineTo(sx + 10, sy - 2);
+      ctx.closePath();
+      ctx.fill();
+
       ctx.fillStyle = this.captured
-        ? `rgba(110, 255, 205, ${(0.22 + 0.16 * this.captureAnimProgress).toFixed(2)})`
-        : "rgba(92, 230, 255, 0.16)";
-      ctx.fillRect(sx - 8, sy - 36, 16, 32);
+        ? `rgba(110, 255, 205, ${(0.24 + 0.16 * this.captureAnimProgress).toFixed(2)})`
+        : "rgba(92, 230, 255, 0.18)";
+      ctx.beginPath();
+      ctx.moveTo(sx - 7, sy - 4);
+      ctx.lineTo(sx - 7, sy - 31);
+      ctx.lineTo(sx, sy - 37);
+      ctx.lineTo(sx + 7, sy - 31);
+      ctx.lineTo(sx + 7, sy - 4);
+      ctx.closePath();
+      ctx.fill();
 
       // Rising capture fill backdrop inside ice prism
       if (!this.captured && this.displayProgress > 0.01) {
-        const fillH = Math.round(32 * this.displayProgress);
-        ctx.fillStyle = "rgba(110, 255, 200, 0.28)";
-        ctx.fillRect(sx - 8, sy - 4 - fillH, 16, fillH);
+        const fillH = Math.round(33 * this.displayProgress);
+        ctx.fillStyle = "rgba(110, 255, 200, 0.3)";
+        ctx.fillRect(sx - 7, sy - 4 - fillH, 14, fillH);
       }
 
-      ctx.fillStyle = this.captured ? "#b5ffea" : "#061426";
-      ctx.fillRect(sx - 3, sy - 33 + liftY, 6, 6);
-      ctx.fillRect(sx - 4, sy - 26 + liftY, 8, 12);
-      ctx.fillRect(sx - 4, sy - 14 + liftY, 3, 9);
-      ctx.fillRect(sx + 1, sy - 14 + liftY, 3, 9);
+      // Articulated silhouette encased in ice prism
+      const figY = sy + liftY;
+      ctx.fillStyle = this.captured ? "#c2ffec" : "#07162a";
+      // Boots & legs
+      ctx.beginPath();
+      ctx.moveTo(sx - 4, figY - 5);
+      ctx.lineTo(sx - 3, figY - 14);
+      ctx.lineTo(sx - 0.5, figY - 14);
+      ctx.lineTo(sx - 1, figY - 5);
+      ctx.moveTo(sx + 0.5, figY - 14);
+      ctx.lineTo(sx + 3, figY - 14);
+      ctx.lineTo(sx + 4, figY - 5);
+      ctx.lineTo(sx + 1, figY - 5);
+      ctx.fill();
+      // Parka torso
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(sx - 4.5, figY - 26, 9, 12, 2.5) : ctx.fillRect(sx - 4, figY - 26, 8, 12);
+      ctx.fill();
+      // Hooded head & visor glint
+      ctx.beginPath();
+      ctx.arc(sx, figY - 29, 3.8, 0, TWO_PI);
+      ctx.fill();
+      ctx.fillStyle = this.captured ? "#ffffff" : "#5ce6ff";
+      ctx.fillRect(sx - 1.5, figY - 30, 3, 1.8);
 
-      ctx.fillStyle = this.captured ? "#ffffff" : "#4cd9ff";
-      ctx.fillRect(sx - 1, sy - 31 + liftY, 2, 2);
+      // Crystal refraction specular highlight
+      ctx.strokeStyle = this.captured ? "rgba(220, 255, 245, 0.45)" : "rgba(180, 244, 255, 0.28)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(sx - 8, sy - 30);
+      ctx.lineTo(sx, sy - 39);
+      ctx.lineTo(sx + 6, sy - 33);
+      ctx.stroke();
 
       // Resonance capture beam reaches ONLY the valid active target in range when aligned
       const inRange = this.isPlayerInRange(player);
@@ -3693,40 +3954,68 @@
 
       const top = -this.height + bobY;
 
-      // Multi-ribbon flowing shadow mantle reacting to movement & air state
+      // Flowing smoky shadow tendrils reacting to movement & air state
       const speedFactor = Math.min(1, Math.abs(this.vx) / CONFIG.MOVE_SPEED);
-      const scarfLift = this.animState === "fall" ? -2 : this.animState === "jump" ? 2 : 0;
-      const scarfWave = Math.round(Math.sin(this.animTimer * 12 + time * 4) * (1.2 + speedFactor));
-      const trailWave = Math.round(Math.cos(this.animTimer * 12 + time * 4 - 0.8) * (1.4 + speedFactor));
-      ctx.fillStyle = "#6c1d45";
-      ctx.fillRect(-9, top + 8 + scarfLift, 5, 3);
-      ctx.fillStyle = "#a32860";
-      ctx.fillRect(-13, top + 9 + scarfLift + scarfWave, 5, 2);
-      ctx.fillRect(-16, top + 9 + scarfLift + trailWave, 4, 2);
+      const scarfLift = this.animState === "fall" ? -2.2 : this.animState === "jump" ? 2.2 : 0;
+      const scarfWave = Math.sin(this.animTimer * 12 + time * 4) * (1.5 + speedFactor);
+      const trailWave = Math.cos(this.animTimer * 12 + time * 4 - 0.8) * (1.8 + speedFactor);
+      ctx.fillStyle = "#5c173c";
+      ctx.beginPath();
+      ctx.moveTo(-4, top + 7);
+      ctx.quadraticCurveTo(-11, top + 7 + scarfLift, -17, top + 9 + scarfLift + trailWave);
+      ctx.quadraticCurveTo(-12, top + 12 + scarfLift + scarfWave, -4, top + 11);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#b02a69";
+      ctx.beginPath();
+      ctx.moveTo(-4, top + 8);
+      ctx.quadraticCurveTo(-9, top + 8 + scarfLift, -14, top + 9 + scarfLift + scarfWave);
+      ctx.quadraticCurveTo(-9, top + 10.5 + scarfLift + scarfWave * 0.5, -4, top + 10);
+      ctx.closePath();
+      ctx.fill();
 
       // Mirrored shadow legs reflecting run cycle and airborne jump tuck
       ctx.fillStyle = "#080614";
       if (this.animState === "run") {
-        const lOff = runCycle === 0 ? -2 : runCycle === 2 ? 2 : 0;
+        const phase = this.animTimer * 11;
+        const lOff = Math.sin(phase) * 3.2;
         const rOff = -lOff;
-        ctx.fillRect(-4 + lOff, -6, 3, 6);
-        ctx.fillRect(1 + rOff, -6, 3, 6);
+        ctx.fillRect(-3 + lOff * 0.6, -6.5, 2.8, 6.5);
+        ctx.fillRect(0.6 + rOff * 0.6, -6.5, 2.8, 6.5);
       } else if (airborne) {
-        ctx.fillRect(-4, -8, 3, 5);
-        ctx.fillRect(1, -7, 3, 4);
+        ctx.fillRect(-3.8, -8, 2.8, 5);
+        ctx.fillRect(1, -7, 2.8, 4);
       } else {
-        ctx.fillRect(-4, -6, 3, 6);
-        ctx.fillRect(1, -6, 3, 6);
+        ctx.fillRect(-3.6, -6.5, 2.8, 6.5);
+        ctx.fillRect(0.8, -6.5, 2.8, 6.5);
       }
 
-      ctx.fillRect(-5, top + 8, 10, 10);
-      ctx.fillRect(-5, top, 10, 9);
+      // Tapered shadow cloak & hooded silhouette
+      ctx.beginPath();
+      ctx.moveTo(-5.5, -6);
+      ctx.lineTo(-4.8, top + 7.5);
+      ctx.lineTo(4.6, top + 7.5);
+      ctx.lineTo(5.2, -6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0.2, top + 4.2, 4.8, 0, TWO_PI);
+      ctx.fill();
+
+      // Crimson rim & piercing shadow visor eyes
+      ctx.strokeStyle = "#ff4f7b";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-4.8, top + 16);
+      ctx.lineTo(-4.6, top + 7);
+      ctx.quadraticCurveTo(-4, top + 0.5, 1, top);
+      ctx.stroke();
 
       ctx.fillStyle = "#ff4f7b";
-      ctx.fillRect(-5, top, 1, 18);
-      ctx.fillRect(1, top + 3, 4, 2);
+      ctx.fillRect(1.2, top + 3, 3.6, 2);
       ctx.fillStyle = "#ffd6e0";
-      ctx.fillRect(2, top + 3, 2, 1);
+      ctx.fillRect(2.2, top + 3.2, 1.8, 1.1);
 
       ctx.restore();
 
@@ -3819,44 +4108,61 @@
       const sy = Math.round(this.y);
       const pulse = 0.72 + 0.28 * Math.sin(time * 4.5 + this.id);
 
-      // Base pedestal & mast
-      ctx.fillStyle = "#103258";
-      ctx.fillRect(sx - 6, sy - 4, 12, 4);
-      ctx.fillStyle = "#1d5182";
-      ctx.fillRect(sx - 2, sy - 26, 4, 22);
+      // Beveled base pedestal & tapered surveyor mast
+      ctx.fillStyle = "#0e2d50";
+      ctx.beginPath();
+      ctx.moveTo(sx - 8, sy);
+      ctx.lineTo(sx - 5, sy - 5);
+      ctx.lineTo(sx + 5, sy - 5);
+      ctx.lineTo(sx + 8, sy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#1d5488";
+      ctx.fillRect(sx - 1.5, sy - 25, 3, 20);
+      // Lantern housing & snow cap
+      ctx.fillStyle = "#12375e";
+      ctx.fillRect(sx - 5, sy - 30, 10, 8);
+      ctx.fillStyle = "#cceeff";
+      ctx.fillRect(sx - 5, sy - 31, 10, 2);
 
       if (this.activated) {
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
         ctx.globalAlpha = pulse;
-        ctx.translate(sx, sy - 24);
-        ctx.fillStyle = getCachedRadialGlow(ctx, "checkpoint_glow", 1, 18, [
-          [0, "rgba(110, 255, 200, 0.55)"],
+        ctx.translate(sx, sy - 25);
+        ctx.fillStyle = getCachedRadialGlow(ctx, "checkpoint_glow", 1, 20, [
+          [0, "rgba(110, 255, 200, 0.58)"],
           [1, "rgba(110, 255, 200, 0)"],
         ]);
         ctx.beginPath();
-        ctx.arc(0, 0, 18, 0, TWO_PI);
+        ctx.arc(0, 0, 20, 0, TWO_PI);
         ctx.fill();
         ctx.restore();
 
         ctx.fillStyle = "#6effc8";
-        ctx.fillRect(sx - 4, sy - 28, 8, 7);
-        ctx.fillStyle = "#e8fff7";
-        ctx.fillRect(sx - 2, sy - 26, 4, 3);
+        ctx.beginPath();
+        ctx.arc(sx, sy - 26, 3.2, 0, TWO_PI);
+        ctx.fill();
+        ctx.fillStyle = "#ecfff9";
+        ctx.beginPath();
+        ctx.arc(sx, sy - 26, 1.6, 0, TWO_PI);
+        ctx.fill();
 
         if (this.activationAnim > 0) {
           const p = 1 - this.activationAnim;
           ctx.strokeStyle = `rgba(110, 255, 200, ${(1 - p).toFixed(2)})`;
-          ctx.lineWidth = 1.5;
+          ctx.lineWidth = 1.8;
           ctx.beginPath();
-          ctx.arc(sx, sy - 24, 8 + p * 20, 0, Math.PI * 2);
+          ctx.arc(sx, sy - 25, 8 + p * 22, 0, Math.PI * 2);
           ctx.stroke();
         }
       } else {
-        ctx.fillStyle = "rgba(92, 210, 255, 0.55)";
-        ctx.fillRect(sx - 3, sy - 27, 6, 5);
-        ctx.fillStyle = "#091b33";
-        ctx.fillRect(sx - 1, sy - 25, 2, 2);
+        ctx.fillStyle = "rgba(92, 210, 255, 0.5)";
+        ctx.beginPath();
+        ctx.arc(sx, sy - 26, 2.5, 0, TWO_PI);
+        ctx.fill();
+        ctx.fillStyle = "#08182e";
+        ctx.fillRect(sx - 1, sy - 27, 2, 2);
       }
     }
   }
@@ -3891,29 +4197,63 @@
       const sy = Math.round(this.y);
       const cy = sy - 24;
 
-      ctx.fillStyle = "#0e294a";
-      ctx.fillRect(sx - 18, sy - 46, 6, 46);
-      ctx.fillRect(sx + 12, sy - 46, 6, 46);
-      ctx.fillRect(sx - 20, sy - 50, 40, 6);
+      // Sculpted glacial stone archway pillars with snow-covered lintel
+      ctx.fillStyle = "#0c2544";
+      ctx.beginPath();
+      ctx.moveTo(sx - 20, sy);
+      ctx.lineTo(sx - 17, sy - 46);
+      ctx.lineTo(sx - 11, sy - 48);
+      ctx.lineTo(sx - 11, sy);
+      ctx.moveTo(sx + 11, sy);
+      ctx.lineTo(sx + 11, sy - 48);
+      ctx.lineTo(sx + 17, sy - 46);
+      ctx.lineTo(sx + 20, sy);
+      ctx.fill();
+
+      ctx.fillStyle = "#164472";
+      ctx.beginPath();
+      ctx.moveTo(sx - 22, sy - 44);
+      ctx.lineTo(sx - 16, sy - 52);
+      ctx.lineTo(sx + 16, sy - 52);
+      ctx.lineTo(sx + 22, sy - 44);
+      ctx.lineTo(sx + 14, sy - 41);
+      ctx.lineTo(sx - 14, sy - 41);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#d9f6ff";
+      ctx.beginPath();
+      ctx.moveTo(sx - 18, sy - 50);
+      ctx.quadraticCurveTo(sx, sy - 54, sx + 18, sy - 50);
+      ctx.lineTo(sx + 14, sy - 48);
+      ctx.lineTo(sx - 14, sy - 48);
+      ctx.closePath();
+      ctx.fill();
 
       if (this.unlocked) {
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
         ctx.translate(sx, cy);
-        ctx.fillStyle = getCachedRadialGlow(ctx, "portal_glow", 2, 32, [
-          [0, "rgba(210, 255, 245, 0.88)"],
-          [0.5, "rgba(72, 232, 255, 0.44)"],
+        ctx.fillStyle = getCachedRadialGlow(ctx, "portal_glow", 2, 34, [
+          [0, "rgba(210, 255, 245, 0.9)"],
+          [0.5, "rgba(72, 232, 255, 0.48)"],
           [1, "rgba(72, 232, 255, 0)"],
         ]);
         ctx.beginPath();
-        ctx.arc(0, 0, 32, 0, TWO_PI);
+        ctx.arc(0, 0, 34, 0, TWO_PI);
         ctx.fill();
         ctx.restore();
 
         ctx.strokeStyle = "#8cffda";
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(sx, cy, 13, time * 2.5, time * 2.5 + Math.PI * 1.4);
+        ctx.arc(sx, cy, 13.5, time * 2.5, time * 2.5 + Math.PI * 1.45);
+        ctx.stroke();
+
+        ctx.strokeStyle = "rgba(110, 235, 255, 0.72)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(sx, cy, 9.5, -time * 3.1, -time * 3.1 + Math.PI * 1.2);
         ctx.stroke();
 
         ctx.fillStyle = "#d9fff5";
@@ -3921,7 +4261,7 @@
         ctx.arc(sx, cy, 5 + Math.sin(time * 5) * 1.5, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        ctx.strokeStyle = "rgba(92, 160, 210, 0.4)";
+        ctx.strokeStyle = "rgba(92, 160, 210, 0.42)";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.arc(sx, cy, 12, 0, Math.PI * 2);
@@ -3931,7 +4271,7 @@
           ctx.font = "bold 7px Consolas, monospace";
           ctx.textAlign = "center";
           ctx.fillStyle = "#ffd166";
-          ctx.fillText(`LOCKED (${remainingRequired} LEFT)`, sx, sy - 56);
+          ctx.fillText(`LOCKED (${remainingRequired} LEFT)`, sx, sy - 57);
           ctx.textAlign = "left";
         }
       }
@@ -3979,7 +4319,12 @@
       this.stepParticleTimer = 0;
       this.landSquashTimer = 0;
       this.jumpStretchTimer = 0;
+      this.damageFlashTimer = 0;
       this.fellInCrevasse = false;
+    }
+
+    triggerDamageFlash() {
+      this.damageFlashTimer = 0.65;
     }
 
     queueJumpInput(input) {
@@ -4296,83 +4641,132 @@
 
       const top = -this.height + Math.round(bobY);
 
-      // Multi-segment dynamic arctic scarf reacting to speed & air state
+      // Multi-segment curved wind-whipped expedition scarf
       const speedFactor = Math.min(1, Math.abs(this.vx) / CONFIG.MOVE_SPEED);
-      const scarfLift = this.animState === "fall" ? -3 : this.animState === "jump" ? 3 : 0;
-      const wave1 = Math.round(Math.sin(this.animTimer * 13) * (1 + speedFactor));
-      const wave2 = Math.round(Math.cos(this.animTimer * 13 - 0.8) * (1.2 + speedFactor));
-      ctx.fillStyle = "#3ad5f7";
-      ctx.fillRect(-9, top + 8 + scarfLift, 5, 3);
-      ctx.fillStyle = "#74ebff";
-      ctx.fillRect(-13, top + 9 + scarfLift + wave1, 5, 2);
-      ctx.fillRect(-16, top + 9 + scarfLift + wave2, 4, 2);
+      const scarfLift = this.animState === "fall" ? -3.5 : this.animState === "jump" ? 3 : 0;
+      const wave1 = Math.sin(this.animTimer * 13) * (1.2 + speedFactor * 1.4);
+      const wave2 = Math.cos(this.animTimer * 13 - 0.9) * (1.5 + speedFactor * 1.6);
+      ctx.strokeStyle = "#3ad5f7";
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-2, top + 9);
+      ctx.quadraticCurveTo(-9, top + 8 + scarfLift + wave1, -15, top + 10 + scarfLift + wave2);
+      ctx.stroke();
+      ctx.strokeStyle = "#8cf0ff";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-3, top + 8.5);
+      ctx.quadraticCurveTo(-9, top + 7.5 + scarfLift + wave1, -14, top + 9.5 + scarfLift + wave2);
+      ctx.stroke();
 
-      // Legs (smooth 8-phase gait, airborne knee tuck, and landing brace)
-      ctx.fillStyle = "#0e2947";
+      // Insulated utility backpack with optical power cell
+      ctx.fillStyle = "#0e2b4b";
+      ctx.fillRect(-7, top + 9, 4, 7);
+      ctx.fillStyle = "#56e4ff";
+      ctx.fillRect(-6, top + 11, 2, 3);
+
+      // Articulated legs & insulated arctic boots
+      ctx.fillStyle = "#0f2e52";
       if (this.animState === "run") {
-        const stride = Math.round(Math.sin(runPhase * 0.785) * 2.6);
-        const leftLift = stride < 0 ? 1 : 0;
-        const rightLift = stride > 0 ? 1 : 0;
-        ctx.fillRect(-4 + stride, -6 - leftLift, 3, 6);
-        ctx.fillRect(1 - stride, -6 - rightLift, 3, 6);
-        ctx.fillStyle = "#48cae4";
-        ctx.fillRect(-4 + stride, -2 - leftLift, 3, 2);
-        ctx.fillRect(1 - stride, -2 - rightLift, 3, 2);
+        const stride = Math.sin(runPhase * 0.785) * 2.8;
+        const leftLift = stride < 0 ? 1.2 : 0;
+        const rightLift = stride > 0 ? 1.2 : 0;
+        ctx.fillRect(-4 + stride, -6 - leftLift, 3.2, 6);
+        ctx.fillRect(1 - stride, -6 - rightLift, 3.2, 6);
+        ctx.fillStyle = "#52d6f4";
+        ctx.fillRect(-4 + stride, -2.2 - leftLift, 3.6, 2.2);
+        ctx.fillRect(1 - stride, -2.2 - rightLift, 3.6, 2.2);
       } else if (this.animState === "jump") {
         const tucked = this.vy < -90;
-        ctx.fillRect(-4, tucked ? -8 : -7, 3, 5);
-        ctx.fillRect(1, tucked ? -5 : -6, 3, 4);
-        ctx.fillStyle = "#48cae4";
-        ctx.fillRect(-4, tucked ? -4 : -3, 3, 1);
-        ctx.fillRect(1, tucked ? -2 : -3, 3, 1);
+        ctx.fillRect(-4, tucked ? -8 : -7, 3.2, 5);
+        ctx.fillRect(1, tucked ? -5.5 : -6, 3.2, 4.5);
+        ctx.fillStyle = "#52d6f4";
+        ctx.fillRect(-4, tucked ? -4 : -3, 3.5, 1.5);
+        ctx.fillRect(1, tucked ? -2.5 : -3, 3.5, 1.5);
       } else if (this.animState === "fall") {
-        ctx.fillRect(-5, -6, 3, 5);
-        ctx.fillRect(2, -6, 3, 5);
-        ctx.fillStyle = "#48cae4";
-        ctx.fillRect(-5, -2, 3, 1);
-        ctx.fillRect(2, -2, 3, 1);
+        ctx.fillRect(-5, -6, 3.2, 5);
+        ctx.fillRect(2, -6, 3.2, 5);
+        ctx.fillStyle = "#52d6f4";
+        ctx.fillRect(-5, -2.2, 3.6, 1.8);
+        ctx.fillRect(2, -2.2, 3.6, 1.8);
       } else {
-        ctx.fillRect(-4, -6, 3, 6);
-        ctx.fillRect(1, -6, 3, 6);
-        ctx.fillStyle = "#48cae4";
-        ctx.fillRect(-4, -2, 3, 2);
-        ctx.fillRect(1, -2, 3, 2);
+        ctx.fillRect(-4, -6, 3.2, 6);
+        ctx.fillRect(1, -6, 3.2, 6);
+        ctx.fillStyle = "#52d6f4";
+        ctx.fillRect(-4, -2.2, 3.6, 2.2);
+        ctx.fillRect(1, -2.2, 3.6, 2.2);
       }
 
-      // Parka torso
-      ctx.fillStyle = "#163f6b";
-      ctx.fillRect(-5, top + 8, 10, 10);
-      ctx.fillStyle = "#26639c";
-      ctx.fillRect(-4, top + 9, 8, 7);
+      // Sculpted expedition parka torso
+      ctx.fillStyle = "#153d68";
+      ctx.beginPath();
+      ctx.moveTo(-5, top + 8);
+      ctx.lineTo(4.5, top + 8);
+      ctx.lineTo(5.5, top + 18);
+      ctx.lineTo(-5.5, top + 18);
+      ctx.closePath();
+      ctx.fill();
 
-      ctx.fillStyle = "#9cf4ff";
-      ctx.fillRect(1, top + 11, 2, 2);
+      ctx.fillStyle = "#296ca6";
+      ctx.beginPath();
+      ctx.moveTo(-3.5, top + 9);
+      ctx.lineTo(3.5, top + 9);
+      ctx.lineTo(4, top + 16);
+      ctx.lineTo(-4, top + 16);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#a8f6ff";
+      ctx.fillRect(0.5, top + 10.5, 2, 2.5);
 
       const armSwing =
         this.animState === "run"
-          ? Math.round(Math.cos(runPhase * 0.785) * 1.5)
+          ? Math.cos(runPhase * 0.785) * 1.8
           : this.animState === "jump"
-            ? -1
+            ? -1.2
             : this.animState === "fall"
-              ? 1
+              ? 1.2
               : 0;
       const armY = this.animState === "jump" ? -2 : this.animState === "fall" ? -1 : 0;
-      ctx.fillStyle = "#1d5282";
-      ctx.fillRect(2 + armSwing, top + 10 + armY, 3, 6);
+      ctx.fillStyle = "#1f598d";
+      ctx.fillRect(1.5 + armSwing, top + 9.5 + armY, 3, 6);
+      ctx.fillStyle = "#68e6ff";
+      ctx.fillRect(1.8 + armSwing, top + 14.5 + armY, 2.8, 1.5);
 
-      // Helmet & visor glow
+      // Rounded insulated arctic hood & reflective visor
       ctx.fillStyle = "#143b63";
-      ctx.fillRect(-5, top, 10, 9);
-      ctx.fillStyle = "#2c6ea6";
-      ctx.fillRect(-4, top + 1, 8, 7);
+      ctx.beginPath();
+      ctx.arc(0, top + 4.5, 5.2, 0, TWO_PI);
+      ctx.fill();
+      ctx.fillStyle = "#2d72ad";
+      ctx.beginPath();
+      ctx.arc(0, top + 4.5, 4.1, 0, TWO_PI);
+      ctx.fill();
 
       ctx.fillStyle = "#5ee6ff";
-      ctx.fillRect(0, top + 3, 5, 3);
-      ctx.fillStyle = "#e6fdff";
-      ctx.fillRect(2, top + 3, 3, 2);
+      ctx.beginPath();
+      ctx.moveTo(0, top + 2.5);
+      ctx.lineTo(5, top + 3);
+      ctx.lineTo(4.5, top + 6);
+      ctx.lineTo(0, top + 5.6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#ebfeff";
+      ctx.fillRect(2, top + 3.1, 2.6, 1.5);
 
-      ctx.fillStyle = "#68ebff";
-      ctx.fillRect(-5, top + 7, 10, 2);
+      // Collar frost trim
+      ctx.fillStyle = "#76edff";
+      ctx.fillRect(-4.5, top + 7.5, 9, 1.6);
+
+      // Hurt / defeat crimson-frost feedback overlay
+      if (this.damageFlashTimer > 0) {
+        const hitAlpha = Math.min(0.85, (this.damageFlashTimer / 0.65) * 0.75);
+        ctx.fillStyle = `rgba(255, 79, 123, ${hitAlpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(0, -12, 13, 0, TWO_PI);
+        ctx.fill();
+      }
 
       ctx.restore();
     }
@@ -4482,7 +4876,7 @@
     constructor() {
       this.canvas = document.getElementById("game-canvas");
       this.ctx = this.canvas.getContext("2d");
-      this.ctx.imageSmoothingEnabled = false;
+      this.ctx.imageSmoothingEnabled = true;
 
       this.ui = {
         gameShell: document.getElementById("game-shell"),
@@ -4922,6 +5316,9 @@
           lastUiActionAt = now;
         }
         this.audio.unlock();
+        if (event && event.currentTarget !== this.ui.btnMute) {
+          this.audio.playUiClick();
+        }
         if (
           blurOnClick &&
           event &&
@@ -5518,7 +5915,7 @@
 
       this.canvasScaleX = this.canvas.width / CONFIG.WIDTH;
       this.canvasScaleY = this.canvas.height / CONFIG.HEIGHT;
-      this.ctx.imageSmoothingEnabled = false;
+      this.ctx.imageSmoothingEnabled = true;
       if (this.input && typeof this.input.syncMouseOnResize === "function") {
         this.input.syncMouseOnResize();
       }
@@ -5806,6 +6203,9 @@
     }
 
     _triggerFail(title, reason) {
+      if (this.player) {
+        this.player.triggerDamageFlash();
+      }
       this.aperture.closeShutter(true);
       this.ui.failTitle.textContent = title;
       this.ui.failReason.textContent = reason;
@@ -5945,6 +6345,9 @@
     }
 
     update(dt) {
+      if (this.player && this.player.damageFlashTimer > 0) {
+        this.player.damageFlashTimer = Math.max(0, this.player.damageFlashTimer - dt);
+      }
       if (this.input.consumePressed("KeyM")) {
         this._toggleMuteUI();
       }
@@ -6369,7 +6772,7 @@
       if (typeof ctx.setTransform === "function") {
         ctx.setTransform(this.canvasScaleX || 1, 0, 0, this.canvasScaleY || 1, 0, 0);
       }
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
       ctx.clearRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
 
       // Screen-anchored sky, stars, aurora & parallax mountains
