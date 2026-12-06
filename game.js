@@ -865,41 +865,49 @@
     }
 
     _renderApertureMonoliths(ctx, offsetX, time) {
-      const positions = [180, 590, 1020];
+      const span = 1120;
+      const positions = [180, 590, 960];
       for (let i = 0; i < positions.length; i++) {
-        const sx = Math.round(positions[i] - offsetX * 0.8);
-        if (sx < -60 || sx > CONFIG.WIDTH + 60) continue;
+        const rawX = positions[i] - ((offsetX * 0.8) % span);
+        for (let wrap = 0; wrap <= 1; wrap++) {
+          const sx = Math.round(rawX + wrap * span);
+          if (sx < -60 || sx > CONFIG.WIDTH + 60) continue;
 
-        const baseY = 290;
-        const h = 95 + (i % 2) * 24;
-        const topY = baseY - h;
+          const baseY = 290;
+          const h = 95 + (i % 2) * 24;
+          const topY = baseY - h;
 
-        ctx.fillStyle = "#0b2442";
-        ctx.fillRect(sx, topY, 24, h + 80);
-        ctx.fillStyle = "#143c68";
-        ctx.fillRect(sx, topY, 4, h + 80);
+          ctx.fillStyle = "#0b2442";
+          ctx.fillRect(sx, topY, 24, h + 80);
+          ctx.fillStyle = "#143c68";
+          ctx.fillRect(sx, topY, 4, h + 80);
 
-        const pulse = 0.55 + 0.45 * Math.sin(time * 2.2 + i * 1.4);
-        ctx.fillStyle = `rgba(92, 232, 255, ${(0.45 * pulse).toFixed(2)})`;
-        ctx.fillRect(sx + 10, topY + 14, 4, 34);
-        ctx.fillRect(sx + 8, topY + 54, 8, 2);
+          const pulse = 0.55 + 0.45 * Math.sin(time * 2.2 + i * 1.4);
+          ctx.fillStyle = `rgba(92, 232, 255, ${(0.45 * pulse).toFixed(2)})`;
+          ctx.fillRect(sx + 10, topY + 14, 4, 34);
+          ctx.fillRect(sx + 8, topY + 54, 8, 2);
+        }
       }
     }
 
     _renderIcefieldArches(ctx, offsetX, time) {
-      const positions = [140, 520, 920, 1340];
+      const span = 1120;
+      const positions = [140, 500, 860];
       for (let i = 0; i < positions.length; i++) {
-        const sx = Math.round(positions[i] - offsetX * 0.75);
-        if (sx < -120 || sx > CONFIG.WIDTH + 120) continue;
+        const rawX = positions[i] - ((offsetX * 0.75) % span);
+        for (let wrap = 0; wrap <= 1; wrap++) {
+          const sx = Math.round(rawX + wrap * span);
+          if (sx < -120 || sx > CONFIG.WIDTH + 120) continue;
 
-        ctx.fillStyle = "#0a2042";
-        ctx.fillRect(sx, 0, 26, 62 + (i % 2) * 18);
-        ctx.fillStyle = "#1c4b82";
-        ctx.fillRect(sx, 0, 5, 62 + (i % 2) * 18);
+          ctx.fillStyle = "#0a2042";
+          ctx.fillRect(sx, 0, 26, 62 + (i % 2) * 18);
+          ctx.fillStyle = "#1c4b82";
+          ctx.fillRect(sx, 0, 5, 62 + (i % 2) * 18);
 
-        const pulse = 0.5 + 0.5 * Math.sin(time * 2.6 + i * 1.8);
-        ctx.fillStyle = `rgba(115, 220, 255, ${(0.25 * pulse).toFixed(2)})`;
-        ctx.fillRect(sx + 9, 10, 6, 26);
+          const pulse = 0.5 + 0.5 * Math.sin(time * 2.6 + i * 1.8);
+          ctx.fillStyle = `rgba(115, 220, 255, ${(0.25 * pulse).toFixed(2)})`;
+          ctx.fillRect(sx + 9, 10, 6, 26);
+        }
       }
     }
 
@@ -1356,7 +1364,7 @@
       };
     }
 
-    update(dt, input, player, cameraX, targetSilhouette) {
+    update(dt, input, player, cameraX, targetSilhouette, cameraY = 0) {
       const center = this.getCenter(player);
       const prevAngle = this.angle;
       const wasAligned = this.isAligned;
@@ -1379,7 +1387,7 @@
 
       if (this.aimMode === "mouse" && input.mouse.inCanvas) {
         const mouseWorldX = input.mouse.x + cameraX;
-        const mouseWorldY = input.mouse.y;
+        const mouseWorldY = input.mouse.y + cameraY;
         const dx = mouseWorldX - center.x;
         const dy = mouseWorldY - center.y;
         if (Math.hypot(dx, dy) > 4) {
@@ -1807,6 +1815,8 @@
       this.active = false;
       this.x = 0;
       this.y = 0;
+      this.prevX = 0;
+      this.prevY = 0;
       this.facing = 1;
       this.animState = "idle";
       this.animTimer = 0;
@@ -1818,6 +1828,10 @@
     }
 
     update(dt, elapsedTime, player) {
+      const hadHistory = this.history.length > 0;
+      this.prevX = this.x;
+      this.prevY = this.y;
+
       this.history.push({
         t: elapsedTime,
         x: player.x,
@@ -1840,6 +1854,10 @@
         if (this.history.length > 0) {
           this.x = this.history[0].x;
           this.y = this.history[0].y;
+          if (!hadHistory) {
+            this.prevX = this.x;
+            this.prevY = this.y;
+          }
         }
         return;
       }
@@ -2484,38 +2502,99 @@
   }
 
   /**
-   * Smooth horizontal camera with directional lookahead and level-width clamping.
+   * Smooth horizontal & vertical camera with dead-zone, damped lookahead, and strict world clamping.
    */
   class Camera {
     constructor() {
       this.x = 0;
+      this.y = 0;
+      this.prevX = 0;
+      this.prevY = 0;
       this.lastX = 0;
+      this.lookAheadX = 32;
       this.worldWidth = 1600;
     }
 
     setWorldWidth(width) {
       this.worldWidth = width;
+      this.x = this._clampX(this.x);
+      this.prevX = this.x;
+      this.lastX = this.x;
     }
 
-    reset(targetX) {
-      this.x = this._clamp(targetX - CONFIG.WIDTH * 0.35);
+    getMaxX() {
+      return Math.max(0, this.worldWidth - CONFIG.WIDTH);
+    }
+
+    reset(targetX, targetY = 264) {
+      this.lookAheadX = 32;
+      this.x = this._clampX(targetX - CONFIG.WIDTH * 0.35);
+      this.y = this._clampY((targetY - 220) * 0.2);
+      this.prevX = this.x;
+      this.prevY = this.y;
       this.lastX = this.x;
     }
 
     update(dt, player) {
+      this.prevX = this.x;
+      this.prevY = this.y;
       this.lastX = this.x;
-      const lookAhead = player.facing * 42;
-      const desiredX = this._clamp(player.x + player.width * 0.5 + lookAhead - CONFIG.WIDTH * 0.42);
-      const blend = 1 - Math.exp(-7.5 * dt);
-      this.x += (desiredX - this.x) * blend;
+
+      // Damped velocity-aware lookahead prevents sudden camera lurches on quick direction taps
+      const movingFast = Math.abs(player.vx) > 25;
+      const targetLookAhead = player.facing * (movingFast ? 46 : 24);
+      const lookBlend = 1 - Math.exp(-4.2 * dt);
+      this.lookAheadX += (targetLookAhead - this.lookAheadX) * lookBlend;
+
+      const focusX = player.x + player.width * 0.5 + this.lookAheadX;
+      const anchorX = this.x + CONFIG.WIDTH * 0.42;
+      const deadZoneHalf = 14;
+      let targetCamX = this.x;
+
+      if (focusX > anchorX + deadZoneHalf) {
+        targetCamX = focusX - deadZoneHalf - CONFIG.WIDTH * 0.42;
+      } else if (focusX < anchorX - deadZoneHalf) {
+        targetCamX = focusX + deadZoneHalf - CONFIG.WIDTH * 0.42;
+      }
+
+      const clampedTargetX = this._clampX(targetCamX);
+      const blendX = 1 - Math.exp(-8.0 * dt);
+      this.x += (clampedTargetX - this.x) * blendX;
+
+      // Keep player comfortably inside visible screen region even during rapid jumps/dashing
+      const minVisibleX = 96;
+      const maxVisibleX = CONFIG.WIDTH - 120;
+      const screenPlayerX = player.x - this.x;
+      if (screenPlayerX < minVisibleX) {
+        this.x = this._clampX(player.x - minVisibleX);
+      } else if (screenPlayerX > maxVisibleX) {
+        this.x = this._clampX(player.x - maxVisibleX);
+      }
+
+      // Subtle vertical framing for high apex jumps and deep crevasse visibility
+      const targetCamY = this._clampY((player.y - 210) * 0.22);
+      const blendY = 1 - Math.exp(-5.5 * dt);
+      this.y += (targetCamY - this.y) * blendY;
+    }
+
+    getInterpolatedX(alpha = 1) {
+      return this._clampX(this.prevX + (this.x - this.prevX) * alpha);
+    }
+
+    getInterpolatedY(alpha = 1) {
+      return this._clampY(this.prevY + (this.y - this.prevY) * alpha);
     }
 
     getDeltaX() {
       return this.x - this.lastX;
     }
 
-    _clamp(val) {
-      return Math.max(0, Math.min(this.worldWidth - CONFIG.WIDTH, val));
+    _clampX(val) {
+      return Math.max(0, Math.min(this.getMaxX(), val));
+    }
+
+    _clampY(val) {
+      return Math.max(-24, Math.min(12, val));
     }
   }
 
@@ -3071,7 +3150,7 @@
       if (this.exitPortal) {
         this.exitPortal.unlocked = false;
       }
-      this.camera.reset(this.player.x);
+      this.camera.reset(this.player.x, this.player.y);
       this._updateHud();
     }
 
@@ -3208,7 +3287,7 @@
       }
 
       if (this.input.mouse.justClicked && this.state !== GAME_STATES.PLAYING) {
-        this.particles.spawnLightPulse(this.input.mouse.x + this.camera.x, this.input.mouse.y);
+        this.particles.spawnLightPulse(this.input.mouse.x + this.camera.x, this.input.mouse.y + this.camera.y);
       }
 
       if (
@@ -3287,7 +3366,7 @@
           }
 
           const activeTarget = this._getNearestUncapturedSilhouette();
-          this.aperture.update(stepDt, this.input, this.player, this.camera.x, activeTarget);
+          this.aperture.update(stepDt, this.input, this.player, this.camera.x, activeTarget, this.camera.y);
 
           for (const s of this.silhouettes) {
             const justCaptured = s.update(stepDt, this.player, this.aperture, this.particles);
@@ -3350,9 +3429,12 @@
         );
         this._updateHud();
       } else {
-        const driftX = (Math.sin(this.ambientTime * 0.16) * 0.5 + 0.5) * 140;
+        const driftX = (Math.sin(this.ambientTime * 0.16) * 0.5 + 0.5) * Math.min(140, this.camera.getMaxX());
         const prev = this.camera.x;
         this.camera.x = driftX;
+        this.camera.prevX = driftX;
+        this.camera.y = 0;
+        this.camera.prevY = 0;
         this.particles.update(dt, this.ambientTime, this.camera.x - prev, 1.0);
       }
     }
@@ -3456,11 +3538,18 @@
 
     render() {
       const ctx = this.ctx;
-      const camX = Math.round(this.camera.x);
+      const alpha = this.state === GAME_STATES.PLAYING ? this.interpAlpha : 1;
+      const camX = Math.round(this.camera.getInterpolatedX(alpha));
+      const camY = Math.round(this.camera.getInterpolatedY(alpha));
 
       ctx.clearRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
 
+      // Screen-anchored sky, stars, aurora & parallax mountains
       this.environment.renderBackground(ctx, camX, this.ambientTime, this.levelConfig.theme, this.graphicsQuality);
+
+      // World-space pass (all world objects share identical camX & camY offsets)
+      ctx.save();
+      ctx.translate(0, -camY);
       this._renderTutorialSigns(ctx, camX);
 
       for (const beacon of this.beacons) {
@@ -3494,17 +3583,14 @@
 
       if (showEntities) {
         this.shadow.render(ctx, camX, this.ambientTime);
-        this.player.render(
-          ctx,
-          camX,
-          this.ambientTime,
-          this.state === GAME_STATES.PLAYING ? this.interpAlpha : 1
-        );
+        this.player.render(ctx, camX, this.ambientTime, alpha);
         this.aperture.render(ctx, camX, this.player, this.ambientTime);
       }
 
       this.particles.renderWorldParticles(ctx, camX, this.ambientTime);
+      ctx.restore();
 
+      // Screen-space overlays: cursor reticle, foreground snow, abyss mist, shadow alert & transition
       if (this.state === GAME_STATES.PLAYING && this.input.mouse.inCanvas) {
         this._renderCursorGlow(ctx, this.input.mouse.x, this.input.mouse.y);
       }
