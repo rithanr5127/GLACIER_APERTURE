@@ -948,13 +948,16 @@
         const flake = {
           x: Math.random() * CONFIG.WIDTH,
           y: Math.random() * CONFIG.HEIGHT,
-          size: depth > 0.84 ? 2 : 1,
-          speedY: 14 + depth * 40,
-          speedX: -10 - depth * 22,
+          depth,
+          size: band === 3 ? 2 : band === 2 && depth > 0.68 ? 2 : 1,
+          speedY: 11 + depth * depth * 46,
+          speedX: -8 - depth * 28,
           phase: Math.random() * Math.PI * 2,
-          swayAmp: 6 + depth * 12,
+          swayFreq: 0.9 + depth * 1.1,
+          swayAmp: 4 + depth * 14,
           alpha: 0.22 + depth * 0.68,
           band,
+          sparkle: band === 3 && (i % 2 === 0),
         };
         this.snowflakes.push(flake);
         this.snowBands[band].push(flake);
@@ -1048,14 +1051,15 @@
     }
 
     update(dt, time, cameraDeltaX, windBoost = 1) {
-      const windMult = windBoost > 1 ? 1.15 : 1;
-      const timeWind = time * 1.3;
+      const gust = windBoost * (1 + Math.sin(time * 0.45) * 0.26 + Math.cos(time * 0.19) * 0.12);
+      const windMult = windBoost > 1 ? 1.15 : 1 + Math.max(0, gust - 1) * 0.18;
       const flakes = this.snowflakes;
       for (let i = 0; i < flakes.length; i++) {
         const flake = flakes[i];
+        const depthFactor = 0.16 + flake.depth * 0.48;
         flake.y += flake.speedY * dt * windMult;
-        flake.x += (flake.speedX * windBoost + Math.sin(timeWind + flake.phase) * flake.swayAmp) * dt;
-        flake.x -= cameraDeltaX * (0.25 + flake.size * 0.15);
+        flake.x += (flake.speedX * gust + Math.sin(time * flake.swayFreq + flake.phase) * flake.swayAmp) * dt;
+        flake.x -= cameraDeltaX * depthFactor;
 
         if (flake.y > CONFIG.HEIGHT + 4) {
           flake.y = -4;
@@ -1211,7 +1215,8 @@
     }
 
     renderScreenSnow(ctx, quality = "high") {
-      const step = quality === "balanced" ? 2 : 1;
+      const highDetail = quality !== "balanced";
+      const step = highDetail ? 1 : 2;
       ctx.fillStyle = "#dcf8ff";
       for (let b = 0; b < 4; b++) {
         const band = this.snowBands[b];
@@ -1219,7 +1224,14 @@
         ctx.globalAlpha = SNOW_BAND_ALPHAS[b];
         for (let i = 0; i < band.length; i += step) {
           const flake = band[i];
-          ctx.fillRect(Math.round(flake.x), Math.round(flake.y), flake.size, flake.size);
+          const fx = Math.round(flake.x);
+          const fy = Math.round(flake.y);
+          ctx.fillRect(fx, fy, flake.size, flake.size);
+          // Subtle foreground crystal trail & cross sparkle on nearest snow band
+          if (highDetail && flake.sparkle) {
+            ctx.fillRect(fx + 2, fy, 1, 1);
+            ctx.fillRect(fx, fy - 1, 1, 1);
+          }
         }
       }
       ctx.globalAlpha = 1;
@@ -1304,18 +1316,69 @@
           ctx.fillStyle = col;
         }
         ctx.fillRect(sx, star.y, star.size, star.size);
+        if (quality !== "balanced" && star.size > 1 && idx >= STAR_ALPHA_STEPS - 3) {
+          ctx.fillRect(sx - 1, star.y, 1, 1);
+          ctx.fillRect(sx + 2, star.y, 1, 1);
+        }
       }
 
       this._renderAurora(ctx, cameraX, time, isIcefield, quality);
+      this._renderGlacierLightingAndFog(ctx, cameraX, time, isIcefield, quality);
 
       if (isIcefield) {
         this._renderRidge(ctx, this.alpinePeaks, cameraX * 0.12, "#091936", "#1a3c6e");
         this._renderRidge(ctx, this.midSpires, cameraX * 0.28, "#0d254c", "#26598f");
-        this._renderIcefieldArches(ctx, cameraX * 0.36, time);
+        this._renderIcefieldArches(ctx, cameraX * 0.36, time, quality);
       } else {
         this._renderRidge(ctx, this.farPeaks, cameraX * 0.14, "#0a203d", "#13365e");
         this._renderRidge(ctx, this.midSpires, cameraX * 0.32, "#0e2b4e", "#1c4d7a");
-        this._renderApertureMonoliths(ctx, cameraX * 0.38, time);
+        this._renderApertureMonoliths(ctx, cameraX * 0.38, time, quality);
+      }
+    }
+
+    _renderGlacierLightingAndFog(ctx, cameraX, time, isIcefield, quality = "high") {
+      const highDetail = quality !== "balanced";
+      const cache = getCtxRenderCache(ctx);
+      const beamKey = isIcefield ? "skybeam_grad_ice" : "skybeam_grad_ridge";
+      let beamGrad = cache ? cache[beamKey] : null;
+      if (!beamGrad) {
+        beamGrad = ctx.createLinearGradient(0, 0, 0, CONFIG.HEIGHT - 60);
+        beamGrad.addColorStop(0, isIcefield ? "rgba(120, 210, 255, 0.085)" : "rgba(92, 230, 255, 0.075)");
+        beamGrad.addColorStop(0.65, isIcefield ? "rgba(95, 165, 255, 0.035)" : "rgba(72, 195, 240, 0.03)");
+        beamGrad.addColorStop(1, "rgba(20, 65, 120, 0)");
+        if (cache) cache[beamKey] = beamGrad;
+      }
+
+      // Overhead moonlit/glacial light shafts gently breathing behind foreground peaks
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = beamGrad;
+      const beamCount = highDetail ? 3 : 1;
+      for (let i = 0; i < beamCount; i++) {
+        const baseX = (130 + i * 210 - (cameraX * 0.16) % 640 + 640) % (CONFIG.WIDTH + 140) - 70;
+        const sway = Math.sin(time * 0.35 + i * 1.9) * 14;
+        const topX = Math.round(baseX + sway);
+        const topW = 28 + (i % 2) * 14;
+        const botSpread = 64 + (i % 2) * 18;
+        ctx.globalAlpha = 0.65 + 0.35 * Math.sin(time * 0.55 + i * 2.1);
+        ctx.beginPath();
+        ctx.moveTo(topX, 0);
+        ctx.lineTo(topX + topW, 0);
+        ctx.lineTo(topX + topW + botSpread, CONFIG.HEIGHT - 60);
+        ctx.lineTo(topX - 18, CONFIG.HEIGHT - 60);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Distant atmospheric valley fog band drifting smoothly across lower skyline
+      const fogDriftA = Math.round(Math.sin(time * 0.28) * 24 - (cameraX * 0.08) % 64);
+      const fogDriftB = Math.round(Math.cos(time * 0.21) * 18 - (cameraX * 0.14) % 96);
+      ctx.fillStyle = isIcefield ? "rgba(38, 86, 156, 0.16)" : "rgba(24, 82, 128, 0.14)";
+      ctx.fillRect(fogDriftA - 40, 224, CONFIG.WIDTH + 80, 34);
+      if (highDetail) {
+        ctx.fillStyle = isIcefield ? "rgba(88, 175, 245, 0.08)" : "rgba(72, 195, 235, 0.07)";
+        ctx.fillRect(fogDriftB - 60, 244, CONFIG.WIDTH + 120, 24);
       }
     }
 
@@ -1377,9 +1440,10 @@
       }
     }
 
-    _renderApertureMonoliths(ctx, offsetX, time) {
+    _renderApertureMonoliths(ctx, offsetX, time, quality = "high") {
       const span = 1120;
       const positions = [180, 590, 960];
+      const highDetail = quality !== "balanced";
       for (let i = 0; i < positions.length; i++) {
         const rawX = positions[i] - ((offsetX * 0.8) % span);
         for (let wrap = 0; wrap <= 1; wrap++) {
@@ -1396,35 +1460,49 @@
           ctx.fillRect(sx, topY, 4, h + 80);
 
           const pulse = 0.55 + 0.45 * Math.sin(time * 2.2 + i * 1.4);
-          ctx.fillStyle = `rgba(92, 232, 255, ${(0.45 * pulse).toFixed(2)})`;
+          ctx.fillStyle = "#5ce8ff";
+          ctx.globalAlpha = 0.45 * pulse;
           ctx.fillRect(sx + 10, topY + 14, 4, 34);
           ctx.fillRect(sx + 8, topY + 54, 8, 2);
+          if (highDetail) {
+            const wispY = Math.round(((time * 16 + i * 19) % 24));
+            ctx.fillRect(sx + 11, topY + 10 - wispY, 2, 2);
+          }
+          ctx.globalAlpha = 1;
         }
       }
     }
 
-    _renderIcefieldArches(ctx, offsetX, time) {
+    _renderIcefieldArches(ctx, offsetX, time, quality = "high") {
       const span = 1120;
       const positions = [140, 500, 860];
+      const highDetail = quality !== "balanced";
       for (let i = 0; i < positions.length; i++) {
         const rawX = positions[i] - ((offsetX * 0.75) % span);
         for (let wrap = 0; wrap <= 1; wrap++) {
           const sx = Math.round(rawX + wrap * span);
           if (sx < -120 || sx > CONFIG.WIDTH + 120) continue;
 
+          const archH = 62 + (i % 2) * 18;
           ctx.fillStyle = "#0a2042";
-          ctx.fillRect(sx, 0, 26, 62 + (i % 2) * 18);
+          ctx.fillRect(sx, 0, 26, archH);
           ctx.fillStyle = "#1c4b82";
-          ctx.fillRect(sx, 0, 5, 62 + (i % 2) * 18);
+          ctx.fillRect(sx, 0, 5, archH);
 
           const pulse = 0.5 + 0.5 * Math.sin(time * 2.6 + i * 1.8);
-          ctx.fillStyle = `rgba(115, 220, 255, ${(0.25 * pulse).toFixed(2)})`;
+          ctx.fillStyle = "#73dcff";
+          ctx.globalAlpha = 0.28 * pulse;
           ctx.fillRect(sx + 9, 10, 6, 26);
+          if (highDetail) {
+            const dripY = Math.round(((time * 14 + i * 11) % 18));
+            ctx.fillRect(sx + 12, archH + dripY, 2, 2);
+          }
+          ctx.globalAlpha = 1;
         }
       }
     }
 
-    renderForegroundMist(ctx, time, theme = "ridge") {
+    renderForegroundMist(ctx, time, theme = "ridge", quality = "high") {
       const isIcefield = theme === "icefield";
       const cache = getCtxRenderCache(ctx);
       const mistKey = isIcefield ? "mist_grad_ice" : "mist_grad_ridge";
@@ -1433,15 +1511,22 @@
         mistGrad = ctx.createLinearGradient(0, CONFIG.HEIGHT - 72, 0, CONFIG.HEIGHT);
         mistGrad.addColorStop(0, "rgba(10, 32, 60, 0)");
         mistGrad.addColorStop(0.65, isIcefield ? "rgba(24, 52, 104, 0.28)" : "rgba(18, 62, 102, 0.24)");
-        mistGrad.addColorStop(1, isIcefield ? "rgba(62, 140, 215, 0.4)" : "rgba(38, 128, 178, 0.34)");
+        mistGrad.addColorStop(1, isIcefield ? "rgba(62, 140, 215, 0.42)" : "rgba(38, 128, 178, 0.36)");
         if (cache) cache[mistKey] = mistGrad;
       }
       ctx.fillStyle = mistGrad;
       ctx.fillRect(0, CONFIG.HEIGHT - 72, CONFIG.WIDTH, 72);
 
-      const shift = Math.sin(time * (isIcefield ? 0.8 : 0.45)) * 22;
-      ctx.fillStyle = isIcefield ? "rgba(140, 230, 255, 0.08)" : "rgba(120, 235, 255, 0.05)";
-      ctx.fillRect(Math.round(shift), CONFIG.HEIGHT - 22, CONFIG.WIDTH, 10);
+      // Slow drifting ground fog banks along the glacier abyss edge
+      const shiftA = Math.round(Math.sin(time * (isIcefield ? 0.72 : 0.45)) * 28);
+      ctx.fillStyle = isIcefield ? "rgba(130, 224, 255, 0.085)" : "rgba(110, 232, 255, 0.055)";
+      ctx.fillRect(shiftA - 28, CONFIG.HEIGHT - 24, CONFIG.WIDTH + 56, 12);
+
+      if (quality !== "balanced") {
+        const shiftB = Math.round(Math.cos(time * (isIcefield ? 0.55 : 0.35)) * 34);
+        ctx.fillStyle = isIcefield ? "rgba(165, 238, 255, 0.06)" : "rgba(145, 240, 255, 0.045)";
+        ctx.fillRect(shiftB - 34, CONFIG.HEIGHT - 38, CONFIG.WIDTH + 68, 9);
+      }
     }
   }
 
@@ -1478,7 +1563,7 @@
       return list;
     }
 
-    render(ctx, cameraX) {
+    render(ctx, cameraX, time = 0) {
       const sx = Math.round(this.x - cameraX);
       if (sx + this.width < -16 || sx > CONFIG.WIDTH + 16) return;
       const sy = Math.round(this.y);
@@ -1501,16 +1586,34 @@
       ctx.fillStyle = "#184975";
       ctx.fillRect(sx + 1, sy + 5, this.width - 2, Math.max(4, this.height - 9));
 
-      ctx.fillStyle = "rgba(130, 236, 255, 0.16)";
+      // Animated ice reflections undulating subtly inside glacier facets
+      const shimmerPulse = 0.14 + 0.1 * Math.sin(time * 1.9 + this.x * 0.02);
+      ctx.fillStyle = "#82ecff";
+      ctx.globalAlpha = shimmerPulse;
       for (let gx = 10; gx < this.width - 12; gx += 26) {
         ctx.fillRect(sx + gx, sy + 7, 6, 3);
         ctx.fillRect(sx + gx + 2, sy + 10, 4, 3);
       }
+      ctx.globalAlpha = 1;
 
+      // Sweeping specular frost glint across top snow cap & crystal crust
       ctx.fillStyle = "#b9f4ff";
       ctx.fillRect(sx, sy, this.width, 4);
       ctx.fillStyle = "#eefcff";
       ctx.fillRect(sx + 1, sy, this.width - 2, 2);
+
+      if (this.width >= 24) {
+        const sweepSpan = this.width + 28;
+        const sweepPos = ((time * 34 + this.x * 0.35) % sweepSpan) - 14;
+        const rx = Math.max(1, Math.round(sweepPos));
+        const rw = Math.min(10, this.width - 1 - rx);
+        if (rw > 0) {
+          ctx.fillStyle = "#ffffff";
+          ctx.globalAlpha = 0.45;
+          ctx.fillRect(sx + rx, sy, rw, 2);
+          ctx.globalAlpha = 1;
+        }
+      }
 
       ctx.fillStyle = "#7fe2ff";
       for (let nx = 4; nx < this.width - 6; nx += 12) {
@@ -2322,7 +2425,28 @@
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+
+        // Subtle mechanical bevel highlight along each shutter blade edge
+        ctx.strokeStyle = "rgba(180, 248, 255, 0.24)";
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(pinA) * (outerRadius - 1), Math.sin(pinA) * (outerRadius - 1));
+        ctx.lineTo(Math.cos(tipA) * (innerRadius + 1), Math.sin(tipA) * (innerRadius + 1));
+        ctx.stroke();
       }
+
+      // Inner optical lens glow ring & mechanical reticle core
+      const corePulse = 0.72 + 0.28 * Math.sin(time * 6);
+      ctx.strokeStyle = this.isAligned
+        ? "rgba(140, 255, 220, 0.78)"
+        : this.lightActive
+          ? "rgba(120, 245, 255, 0.72)"
+          : "rgba(92, 210, 255, 0.35)";
+      ctx.globalAlpha = corePulse;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(2.5, innerRadius - 1), 0, TWO_PI);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
 
       if (this.shutterTier === 2) {
         const subRadius = outerRadius - 7;
@@ -2643,10 +2767,29 @@
         const ac = aperture.getCenter(player);
         const ax = Math.round(ac.x - cameraX);
         const ay = Math.round(ac.y);
+        const beamPulse = 0.8 + 0.2 * Math.sin(time * 16);
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
-        ctx.strokeStyle = "rgba(120, 255, 220, 0.88)";
+
+        // Outer volumetric cyan beam halo
+        ctx.strokeStyle = "rgba(82, 235, 255, 0.26)";
+        ctx.lineWidth = 7 + beamPulse * 2;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(sx, centerY);
+        ctx.stroke();
+
+        // Mid mint-cyan resonance beam
+        ctx.strokeStyle = "rgba(120, 255, 220, 0.78)";
         ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(sx, centerY);
+        ctx.stroke();
+
+        // Crisp bright laser core filament
+        ctx.strokeStyle = "rgba(236, 255, 251, 0.92)";
+        ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(ax, ay);
         ctx.lineTo(sx, centerY);
@@ -2655,6 +2798,7 @@
         // Target impact bloom (cached gradient)
         ctx.save();
         ctx.translate(sx, centerY);
+        ctx.scale(0.92 + beamPulse * 0.16, 0.92 + beamPulse * 0.16);
         ctx.fillStyle = getCachedRadialGlow(ctx, "silhouette_hit_bloom", 2, 22, [
           [0, "rgba(195, 255, 240, 0.72)"],
           [1, "rgba(110, 255, 200, 0)"],
@@ -2664,12 +2808,19 @@
         ctx.fill();
         ctx.restore();
 
+        // Helical capture light motes racing from iris to target core
+        const dxB = sx - ax;
+        const dyB = centerY - ay;
+        const lenB = Math.hypot(dxB, dyB) || 1;
+        const nxB = -dyB / lenB;
+        const nyB = dxB / lenB;
         ctx.fillStyle = "#eafffa";
-        for (let p = 0; p < 3; p++) {
-          const pt = (time * 2.4 + p * 0.33) % 1;
-          const bx = ax + (sx - ax) * pt;
-          const by = ay + (centerY - ay) * pt;
-          ctx.fillRect(Math.round(bx - 1), Math.round(by - 1), 3, 3);
+        for (let p = 0; p < 5; p++) {
+          const pt = (time * 2.6 + p * 0.2) % 1;
+          const swirl = Math.sin(pt * Math.PI * 3 + time * 10 + p) * 3.5 * (1 - pt * 0.65);
+          const bx = ax + dxB * pt + nxB * swirl;
+          const by = ay + dyB * pt + nyB * swirl;
+          ctx.fillRect(Math.round(bx - 1), Math.round(by - 1), 2, 2);
         }
         ctx.restore();
       }
@@ -2709,6 +2860,18 @@
         ctx.beginPath();
         ctx.arc(sx, centerY, 22 + p * 28, 0, Math.PI * 2);
         ctx.stroke();
+
+        ctx.strokeStyle = `rgba(92, 230, 255, ${(a * 0.55).toFixed(2)})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(sx, centerY, 12 + p * 42, 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (p < 0.55) {
+          ctx.fillStyle = "#b8fff0";
+          ctx.globalAlpha = (1 - p / 0.55) * 0.22;
+          ctx.fillRect(sx - 3, centerY - 120, 6, 130);
+        }
         ctx.restore();
       }
     }
@@ -3013,6 +3176,16 @@
       ctx.beginPath();
       ctx.arc(0, 0, 23, 0, TWO_PI);
       ctx.fill();
+
+      // Subtle rising temporal abyssal wisps around active shadow
+      ctx.fillStyle = "#ff4f7b";
+      ctx.globalAlpha = 0.42 * auraPulse;
+      for (let w = 0; w < 3; w++) {
+        const wa = time * 4.5 + w * 2.1;
+        const wx = Math.round(Math.cos(wa) * 8);
+        const wy = Math.round(-2 - ((time * 18 + w * 8) % 16));
+        ctx.fillRect(wx, wy, 2, 2);
+      }
       ctx.restore();
 
       const runCycle = Math.floor(this.animTimer * 10) % 4;
@@ -3315,6 +3488,7 @@
       this.animTimer = 0;
       this.stepParticleTimer = 0;
       this.landSquashTimer = 0;
+      this.jumpStretchTimer = 0;
       this.fellInCrevasse = false;
     }
 
@@ -3385,6 +3559,8 @@
         this.canCoyoteJump = false;
         this.jumpBufferTimer = 0;
         this.jumpCutApplied = false;
+        this.jumpStretchTimer = 0.14;
+        this.landSquashTimer = 0;
         particles.spawnSnowBurst(this.x + this.width * 0.5, this.y + this.height, 9, 80, -70);
         if (this.audio) this.audio.playJump();
       } else {
@@ -3486,7 +3662,8 @@
       this._clampToWorldBounds();
 
       if (!wasOnGround && this.onGround && this.airTime >= 0.045) {
-        this.landSquashTimer = 0.1;
+        this.landSquashTimer = 0.14;
+        this.jumpStretchTimer = 0;
         particles.spawnSnowBurst(this.x + this.width * 0.5, this.y + this.height, 7, 70, -45);
         if (this.audio) this.audio.playLand();
       }
@@ -3506,6 +3683,7 @@
       }
 
       this.landSquashTimer = Math.max(0, this.landSquashTimer - dt);
+      this.jumpStretchTimer = Math.max(0, this.jumpStretchTimer - dt);
       this._updateAnimation(dt);
     }
 
@@ -3595,51 +3773,74 @@
       ctx.fill();
       ctx.restore();
 
-      const runCycle = Math.floor(this.animTimer * 10) % 4;
+      const runCycle = Math.floor(this.animTimer * 14) % 8;
+      const runPhase = this.animTimer * 14;
       const bobY =
         this.animState === "idle"
-          ? (Math.sin(time * 3.5) > 0.4 ? 1 : 0)
+          ? Math.sin(time * 3.5) * 0.65
           : this.animState === "run"
-            ? (runCycle % 2 === 1 ? -1 : 0)
+            ? (Math.abs(Math.sin(runPhase * 0.5)) * -1.4)
             : 0;
-      const squashY = this.landSquashTimer > 0 ? 1 : 0;
+
+      // Ground contact shadow beneath feet
+      if (this.onGround) {
+        ctx.fillStyle = "rgba(4, 14, 32, 0.45)";
+        ctx.fillRect(centerX - 6, drawY + this.height - 1, 12, 2);
+      }
+
+      // Smooth squash-and-stretch + subtle velocity lean
+      const landNorm = this.landSquashTimer > 0 ? this.landSquashTimer / 0.14 : 0;
+      const stretchNorm = this.jumpStretchTimer > 0 ? this.jumpStretchTimer / 0.14 : 0;
+      const scaleY = 1 - landNorm * 0.14 + stretchNorm * 0.13;
+      const scaleX = 1 + landNorm * 0.14 - stretchNorm * 0.1;
+      const leanAngle = this.onGround
+        ? (this.vx / CONFIG.MOVE_SPEED) * 0.055 * this.facing
+        : Math.max(-0.08, Math.min(0.08, (this.vy / CONFIG.MAX_FALL_SPEED) * -0.05));
 
       ctx.save();
       ctx.translate(centerX, drawY + this.height);
-      ctx.scale(this.facing, 1);
+      ctx.scale(this.facing * scaleX, scaleY);
+      if (Math.abs(leanAngle) > 0.005) {
+        ctx.rotate(leanAngle);
+      }
 
-      const top = -this.height + bobY + squashY;
+      const top = -this.height + Math.round(bobY);
 
       // Multi-segment dynamic arctic scarf reacting to speed & air state
       const speedFactor = Math.min(1, Math.abs(this.vx) / CONFIG.MOVE_SPEED);
       const scarfLift = this.animState === "fall" ? -3 : this.animState === "jump" ? 3 : 0;
-      const wave1 = Math.round(Math.sin(this.animTimer * 12) * (1 + speedFactor));
-      const wave2 = Math.round(Math.cos(this.animTimer * 12 - 0.8) * (1.2 + speedFactor));
+      const wave1 = Math.round(Math.sin(this.animTimer * 13) * (1 + speedFactor));
+      const wave2 = Math.round(Math.cos(this.animTimer * 13 - 0.8) * (1.2 + speedFactor));
       ctx.fillStyle = "#3ad5f7";
       ctx.fillRect(-9, top + 8 + scarfLift, 5, 3);
       ctx.fillStyle = "#74ebff";
       ctx.fillRect(-13, top + 9 + scarfLift + wave1, 5, 2);
       ctx.fillRect(-16, top + 9 + scarfLift + wave2, 4, 2);
 
-      // Legs
+      // Legs (smooth 8-phase gait, airborne knee tuck, and landing brace)
       ctx.fillStyle = "#0e2947";
       if (this.animState === "run") {
-        const leftLegOffset = runCycle === 0 ? -2 : runCycle === 2 ? 2 : 0;
-        const rightLegOffset = -leftLegOffset;
-        ctx.fillRect(-4 + leftLegOffset, -6, 3, 6);
-        ctx.fillRect(1 + rightLegOffset, -6, 3, 6);
+        const stride = Math.round(Math.sin(runPhase * 0.785) * 2.6);
+        const leftLift = stride < 0 ? 1 : 0;
+        const rightLift = stride > 0 ? 1 : 0;
+        ctx.fillRect(-4 + stride, -6 - leftLift, 3, 6);
+        ctx.fillRect(1 - stride, -6 - rightLift, 3, 6);
         ctx.fillStyle = "#48cae4";
-        ctx.fillRect(-4 + leftLegOffset, -2, 3, 2);
-        ctx.fillRect(1 + rightLegOffset, -2, 3, 2);
+        ctx.fillRect(-4 + stride, -2 - leftLift, 3, 2);
+        ctx.fillRect(1 - stride, -2 - rightLift, 3, 2);
       } else if (this.animState === "jump") {
-        ctx.fillRect(-4, -7, 3, 5);
-        ctx.fillRect(1, -5, 3, 4);
-      } else if (this.animState === "fall") {
-        ctx.fillRect(-4, -6, 3, 5);
-        ctx.fillRect(1, -6, 3, 5);
+        const tucked = this.vy < -90;
+        ctx.fillRect(-4, tucked ? -8 : -7, 3, 5);
+        ctx.fillRect(1, tucked ? -5 : -6, 3, 4);
         ctx.fillStyle = "#48cae4";
-        ctx.fillRect(-4, -2, 3, 1);
-        ctx.fillRect(1, -2, 3, 1);
+        ctx.fillRect(-4, tucked ? -4 : -3, 3, 1);
+        ctx.fillRect(1, tucked ? -2 : -3, 3, 1);
+      } else if (this.animState === "fall") {
+        ctx.fillRect(-5, -6, 3, 5);
+        ctx.fillRect(2, -6, 3, 5);
+        ctx.fillStyle = "#48cae4";
+        ctx.fillRect(-5, -2, 3, 1);
+        ctx.fillRect(2, -2, 3, 1);
       } else {
         ctx.fillRect(-4, -6, 3, 6);
         ctx.fillRect(1, -6, 3, 6);
@@ -3650,16 +3851,24 @@
 
       // Parka torso
       ctx.fillStyle = "#163f6b";
-      ctx.fillRect(-5, top + 8, 10, 10 - squashY);
+      ctx.fillRect(-5, top + 8, 10, 10);
       ctx.fillStyle = "#26639c";
-      ctx.fillRect(-4, top + 9, 8, 7 - squashY);
+      ctx.fillRect(-4, top + 9, 8, 7);
 
       ctx.fillStyle = "#9cf4ff";
       ctx.fillRect(1, top + 11, 2, 2);
 
-      const armShift = this.animState === "run" ? (runCycle < 2 ? 1 : -1) : this.animState === "jump" ? -1 : 0;
+      const armSwing =
+        this.animState === "run"
+          ? Math.round(Math.cos(runPhase * 0.785) * 1.5)
+          : this.animState === "jump"
+            ? -1
+            : this.animState === "fall"
+              ? 1
+              : 0;
+      const armY = this.animState === "jump" ? -2 : this.animState === "fall" ? -1 : 0;
       ctx.fillStyle = "#1d5282";
-      ctx.fillRect(2 + armShift, top + 10 + (this.animState === "jump" ? -1 : 0), 3, 6);
+      ctx.fillRect(2 + armSwing, top + 10 + armY, 3, 6);
 
       // Helmet & visor glow
       ctx.fillStyle = "#143b63";
@@ -4550,7 +4759,8 @@
           ? this.canvas.getBoundingClientRect()
           : null;
       const cssW = canvasRect && canvasRect.width > 0 ? canvasRect.width : stageW;
-      const dpr = Math.max(1, Math.min(3, Number(window.devicePixelRatio) || 1));
+      const maxDpr = (this.input && this.input.touchDetected) || winW < 900 ? 2 : 2.5;
+      const dpr = Math.max(1, Math.min(maxDpr, Number(window.devicePixelRatio) || 1));
 
       const bufferW = Math.max(CONFIG.WIDTH, Math.min(2560, Math.round(cssW * dpr)));
       const bufferH = Math.max(CONFIG.HEIGHT, Math.round((bufferW * CONFIG.HEIGHT) / CONFIG.WIDTH));
@@ -5271,7 +5481,7 @@
       }
 
       for (const platform of this.platforms) {
-        platform.render(ctx, camX);
+        platform.render(ctx, camX, this.ambientTime);
       }
 
       for (const cornice of this.cornices) {
@@ -5314,7 +5524,7 @@
       }
 
       this.particles.renderScreenSnow(ctx, this.graphicsQuality);
-      this.environment.renderForegroundMist(ctx, this.ambientTime, this.levelConfig.theme);
+      this.environment.renderForegroundMist(ctx, this.ambientTime, this.levelConfig.theme, this.graphicsQuality);
 
       if (this.state === GAME_STATES.PLAYING) {
         this.shadow.renderProximityWarning(ctx, camX, this.ambientTime, camY);
@@ -5330,29 +5540,51 @@
 
     _renderTransition(ctx) {
       const a = Math.max(0, Math.min(1, this.transitionAlpha));
+      const cx = CONFIG.WIDTH * 0.5;
+      const cy = CONFIG.HEIGHT * 0.5;
       ctx.save();
       ctx.fillStyle = `rgba(2, 8, 22, ${a.toFixed(3)})`;
       ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
 
-      // Glacial iris aperture wipe ring opening smoothly as transition fades
+      // Glacial iris aperture wipe rings opening smoothly with subtle rotating mechanical vanes
       const radius = Math.max(18, (1 - a) * CONFIG.WIDTH * 0.72);
-      ctx.strokeStyle = `rgba(92, 230, 255, ${(a * 0.45).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(92, 230, 255, ${(a * 0.52).toFixed(3)})`;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(CONFIG.WIDTH * 0.5, CONFIG.HEIGHT * 0.5, radius, 0, Math.PI * 2);
+      ctx.arc(cx, cy, radius, 0, TWO_PI);
+      ctx.stroke();
+
+      const innerR = Math.max(8, radius * 0.76);
+      ctx.strokeStyle = `rgba(180, 248, 255, ${(a * 0.3).toFixed(3)})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, innerR, 0, TWO_PI);
+      const baseSpin = (1 - a) * 1.4;
+      for (let i = 0; i < 6; i++) {
+        const ang = baseSpin + (i * TWO_PI) / 6;
+        ctx.moveTo(cx + Math.cos(ang) * innerR, cy + Math.sin(ang) * innerR);
+        ctx.lineTo(cx + Math.cos(ang + 0.25) * radius, cy + Math.sin(ang + 0.25) * radius);
+      }
       ctx.stroke();
       ctx.restore();
     }
 
     _renderLevelBanner(ctx) {
       const alpha = Math.min(1, this.levelBannerTimer / 0.6);
+      const bx = CONFIG.WIDTH * 0.5 - 150;
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = "rgba(5, 16, 36, 0.82)";
-      ctx.fillRect(CONFIG.WIDTH * 0.5 - 150, 74, 300, 26);
-      ctx.strokeStyle = "rgba(92, 230, 255, 0.55)";
+      ctx.fillStyle = "rgba(5, 16, 36, 0.84)";
+      ctx.fillRect(bx, 74, 300, 26);
+      ctx.strokeStyle = "rgba(92, 230, 255, 0.62)";
       ctx.lineWidth = 1;
-      ctx.strokeRect(CONFIG.WIDTH * 0.5 - 150, 74, 300, 26);
+      ctx.strokeRect(bx, 74, 300, 26);
+
+      // Animated frost gleam sweeping across the banner frame
+      const sweepX = bx + ((this.ambientTime * 190) % 268);
+      ctx.fillStyle = "rgba(195, 250, 255, 0.68)";
+      ctx.fillRect(Math.round(sweepX), 74, 32, 1);
+      ctx.fillRect(Math.round(bx + 268 - (sweepX - bx)), 99, 32, 1);
 
       ctx.font = "bold 10px Consolas, monospace";
       ctx.textAlign = "center";
