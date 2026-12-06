@@ -29,6 +29,10 @@
     JUMP_BUFFER_TIME: 0.12,
     SNOW_COUNT: 130,
     MOTE_COUNT: 34,
+    MAX_BURSTS: 220,
+    MAX_PULSES: 24,
+    MAX_FLOATING_TEXTS: 16,
+    MAX_SUB_STEPS: 8,
     APERTURE_ROT_SPEED: 2.45,
     SILHOUETTE_RANGE: 120,
     SHADOW_DELAY: 3.0,
@@ -105,6 +109,56 @@
     return a;
   }
 
+  const TWO_PI = Math.PI * 2;
+  const _ctxCacheMap = typeof WeakMap === "function" ? new WeakMap() : null;
+
+  function getCtxRenderCache(ctx) {
+    if (!ctx || !_ctxCacheMap) return null;
+    let cache = _ctxCacheMap.get(ctx);
+    if (!cache) {
+      cache = Object.create(null);
+      _ctxCacheMap.set(ctx, cache);
+    }
+    return cache;
+  }
+
+  function getCachedRadialGlow(ctx, key, r0, r1, stops) {
+    const cache = getCtxRenderCache(ctx);
+    if (cache && cache[key]) return cache[key];
+    const grad = ctx.createRadialGradient(0, 0, r0, 0, 0, r1);
+    for (let i = 0; i < stops.length; i++) {
+      grad.addColorStop(stops[i][0], stops[i][1]);
+    }
+    if (cache) cache[key] = grad;
+    return grad;
+  }
+
+  const STAR_ALPHA_STEPS = 16;
+  const STAR_COLORS_RIDGE = Array.from({ length: STAR_ALPHA_STEPS }, (_, i) => {
+    const a = 0.35 + (i / (STAR_ALPHA_STEPS - 1)) * 0.55;
+    return `rgba(195, 240, 255, ${a.toFixed(2)})`;
+  });
+  const STAR_COLORS_ICEFIELD = Array.from({ length: STAR_ALPHA_STEPS }, (_, i) => {
+    const a = 0.35 + (i / (STAR_ALPHA_STEPS - 1)) * 0.55;
+    return `rgba(175, 225, 255, ${a.toFixed(2)})`;
+  });
+  const SNOW_BAND_ALPHAS = [0.28, 0.48, 0.68, 0.84];
+
+  function buildDialTicks(outerRadius) {
+    const r1 = outerRadius - 2;
+    const r2 = outerRadius + 2;
+    const ticks = [];
+    for (let i = 0; i < 12; i++) {
+      const a = (i * TWO_PI) / 12;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      ticks.push({ x1: c * r1, y1: s * r1, x2: c * r2, y2: s * r2 });
+    }
+    return ticks;
+  }
+  const APERTURE_DIAL_TICKS_T1 = buildDialTicks(24);
+  const APERTURE_DIAL_TICKS_T2 = buildDialTicks(26);
+
   /**
    * Procedural Web Audio API synthesizer for arctic ambience and gameplay SFX.
    * Initializes strictly after the first user interaction to comply with browser autoplay rules.
@@ -123,9 +177,14 @@
       this.musicVolume = 1.0;
       this.isPlayingIntensity = false;
       this.lastTickTime = 0;
+      this.activeVoices = 0;
+      this.maxVoices = 14;
+      this._ambienceNodes = [];
+      this.destroyed = false;
     }
 
     unlock() {
+      if (this.destroyed) return;
       if (this.initialized) {
         if (this.ctx && this.ctx.state === "suspended") {
           this.ctx.resume().catch(() => {});
@@ -244,10 +303,23 @@
       drone.connect(droneGain);
       droneGain.connect(this.ambienceGain);
       drone.start();
+
+      this._ambienceNodes = [
+        windSource,
+        windLfo,
+        drone,
+        windFilter,
+        windLfoGain,
+        droneGain,
+        this.ambienceGain,
+      ];
     }
 
     _tone(freqStart, freqEnd, duration, type = "sine", volume = 0.2, delay = 0) {
-      if (!this.ctx || this.muted) return;
+      if (!this.ctx || this.muted || this.destroyed) return;
+      if (this.activeVoices >= this.maxVoices) return;
+      if (volume < 0.06 && this.activeVoices >= 10) return;
+
       const now = this.ctx.currentTime + delay;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
@@ -263,8 +335,66 @@
 
       osc.connect(gain);
       gain.connect(this.sfxGain || this.masterGain);
+
+      this.activeVoices++;
+      let cleaned = false;
+      osc.onended = () => {
+        if (cleaned) return;
+        cleaned = true;
+        this.activeVoices = Math.max(0, this.activeVoices - 1);
+        osc.onended = null;
+        if (typeof osc.disconnect === "function") {
+          try {
+            osc.disconnect();
+          } catch (_err) {}
+        }
+        if (typeof gain.disconnect === "function") {
+          try {
+            gain.disconnect();
+          } catch (_err) {}
+        }
+      };
+
       osc.start(now);
       osc.stop(now + duration + 0.02);
+    }
+
+    destroy() {
+      this.destroyed = true;
+      for (const node of this._ambienceNodes) {
+        if (!node) continue;
+        if (typeof node.stop === "function") {
+          try {
+            node.stop();
+          } catch (_err) {}
+        }
+        if (typeof node.disconnect === "function") {
+          try {
+            node.disconnect();
+          } catch (_err) {}
+        }
+      }
+      this._ambienceNodes = [];
+      for (const node of [this.sfxGain, this.masterGain]) {
+        if (node && typeof node.disconnect === "function") {
+          try {
+            node.disconnect();
+          } catch (_err) {}
+        }
+      }
+      if (this.ctx && typeof this.ctx.close === "function") {
+        try {
+          const p = this.ctx.close();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        } catch (_err) {}
+      }
+      this.ctx = null;
+      this.masterGain = null;
+      this.sfxGain = null;
+      this.ambienceGain = null;
+      this.noiseBuffer = null;
+      this.initialized = false;
+      this.activeVoices = 0;
     }
 
     playJump() {
@@ -363,7 +493,24 @@
       this.touchDetected =
         typeof navigator !== "undefined" && Number(navigator.maxTouchPoints) > 0;
 
+      this._listeners = [];
       this._bindEvents();
+    }
+
+    _on(target, type, handler, opts) {
+      if (!target || typeof target.addEventListener !== "function") return;
+      target.addEventListener(type, handler, opts);
+      this._listeners.push({ target, type, handler, opts });
+    }
+
+    destroy() {
+      for (const entry of this._listeners) {
+        if (entry.target && typeof entry.target.removeEventListener === "function") {
+          entry.target.removeEventListener(entry.type, entry.handler, entry.opts);
+        }
+      }
+      this._listeners = [];
+      this.clearAll();
     }
 
     _isTypingTarget(target) {
@@ -512,7 +659,7 @@
         "End",
       ]);
 
-      window.addEventListener("keydown", (event) => {
+      this._on(window, "keydown", (event) => {
         const target = event.target || document.activeElement;
         if (this._isTypingTarget(target)) {
           return;
@@ -564,37 +711,37 @@
         this._pushDirectionForCode(event.code);
       });
 
-      window.addEventListener("keyup", (event) => {
+      this._on(window, "keyup", (event) => {
         if (this.keysDown.delete(event.code)) {
           this.keysReleased.add(event.code);
         }
         this._syncDirectionStacks();
       });
 
-      window.addEventListener("blur", () => {
+      this._on(window, "blur", () => {
         this.clearAll();
       });
 
-      document.addEventListener("visibilitychange", () => {
+      this._on(document, "visibilitychange", () => {
         if (document.hidden) {
           this.clearAll();
         }
       });
 
-      window.addEventListener("pagehide", () => {
+      this._on(window, "pagehide", () => {
         this.clearAll();
       });
 
-      window.addEventListener("focus", () => {
+      this._on(window, "focus", () => {
         this.clearPressed();
       });
 
-      this.canvas.addEventListener("contextmenu", (event) => {
+      this._on(this.canvas, "contextmenu", (event) => {
         event.preventDefault();
         this.clearAll();
       });
 
-      window.addEventListener("mousemove", (event) => {
+      this._on(window, "mousemove", (event) => {
         if (this._isEmulatedTouchMouseEvent(event)) return;
         const rect = this.canvas.getBoundingClientRect();
         if (rect.width <= 0 || rect.height <= 0) return;
@@ -628,12 +775,12 @@
         }
       });
 
-      document.addEventListener("mouseleave", () => {
+      this._on(document, "mouseleave", () => {
         this.mouse.inCanvas = false;
         this.mouse.isDown = false;
       });
 
-      this.canvas.addEventListener("mousedown", (event) => {
+      this._on(this.canvas, "mousedown", (event) => {
         if (this._isEmulatedTouchMouseEvent(event)) return;
         if (this.onUserGesture) this.onUserGesture();
         if (event.button !== 0) return;
@@ -644,14 +791,15 @@
         this.mouse.movedThisFrame = true;
       });
 
-      window.addEventListener("mouseup", (event) => {
+      this._on(window, "mouseup", (event) => {
         if (this._isEmulatedTouchMouseEvent(event)) return;
         if (event.button === 0) {
           this.mouse.isDown = false;
         }
       });
 
-      this.canvas.addEventListener(
+      this._on(
+        this.canvas,
         "touchstart",
         (event) => {
           this._lastTouchAt = performance.now();
@@ -665,7 +813,8 @@
         { passive: false }
       );
 
-      this.canvas.addEventListener(
+      this._on(
+        this.canvas,
         "touchmove",
         (event) => {
           if (this.isGameplayActive()) {
@@ -773,10 +922,14 @@
     constructor() {
       this.worldWidth = 2400;
       this.snowflakes = [];
+      this.snowBands = [[], [], [], []];
       this.motes = [];
       this.bursts = [];
       this.pulses = [];
       this.floatingTexts = [];
+      this._burstPool = [];
+      this._pulsePool = [];
+      this._textPool = [];
       this._initAmbient();
     }
 
@@ -788,9 +941,11 @@
     }
 
     _initAmbient() {
+      this.snowBands = [[], [], [], []];
       for (let i = 0; i < CONFIG.SNOW_COUNT; i++) {
         const depth = Math.random();
-        this.snowflakes.push({
+        const band = Math.min(3, Math.floor(depth * 4));
+        const flake = {
           x: Math.random() * CONFIG.WIDTH,
           y: Math.random() * CONFIG.HEIGHT,
           size: depth > 0.84 ? 2 : 1,
@@ -799,7 +954,10 @@
           phase: Math.random() * Math.PI * 2,
           swayAmp: 6 + depth * 12,
           alpha: 0.22 + depth * 0.68,
-        });
+          band,
+        };
+        this.snowflakes.push(flake);
+        this.snowBands[band].push(flake);
       }
 
       for (let i = 0; i < CONFIG.MOTE_COUNT; i++) {
@@ -810,60 +968,93 @@
           vy: -8 - Math.random() * 14,
           phase: Math.random() * Math.PI * 2,
           radius: 1 + Math.random() * 1.5,
+          sizePx: 2,
           alpha: 0.25 + Math.random() * 0.45,
         });
+      }
+      for (const mote of this.motes) {
+        mote.sizePx = Math.ceil(mote.radius);
       }
     }
 
     clearDynamic() {
-      this.bursts = [];
-      this.pulses = [];
-      this.floatingTexts = [];
+      for (let i = 0; i < this.bursts.length; i++) {
+        if (this._burstPool.length < CONFIG.MAX_BURSTS) this._burstPool.push(this.bursts[i]);
+      }
+      for (let i = 0; i < this.pulses.length; i++) {
+        if (this._pulsePool.length < CONFIG.MAX_PULSES) this._pulsePool.push(this.pulses[i]);
+      }
+      for (let i = 0; i < this.floatingTexts.length; i++) {
+        if (this._textPool.length < CONFIG.MAX_FLOATING_TEXTS) this._textPool.push(this.floatingTexts[i]);
+      }
+      this.bursts.length = 0;
+      this.pulses.length = 0;
+      this.floatingTexts.length = 0;
     }
 
     spawnSnowBurst(x, y, count, spreadX = 65, speedY = -65, colorOverride = null) {
       for (let i = 0; i < count; i++) {
-        this.bursts.push({
-          x: x + (Math.random() - 0.5) * 8,
-          y,
-          vx: (Math.random() - 0.5) * spreadX,
-          vy: speedY * (0.4 + Math.random() * 0.8),
-          life: 0.28 + Math.random() * 0.3,
-          maxLife: 0.58,
-          size: Math.random() > 0.45 ? 2 : 1,
-          color: colorOverride || (Math.random() > 0.35 ? "#b9f4ff" : "#5be2ff"),
-        });
+        let item;
+        if (this.bursts.length >= CONFIG.MAX_BURSTS) {
+          // Recycle oldest active burst slot cleanly without array growth or GC
+          item = this.bursts[i % this.bursts.length];
+        } else {
+          item = this._burstPool.length > 0 ? this._burstPool.pop() : {};
+          this.bursts.push(item);
+        }
+        item.x = x + (Math.random() - 0.5) * 8;
+        item.y = y;
+        item.vx = (Math.random() - 0.5) * spreadX;
+        item.vy = speedY * (0.4 + Math.random() * 0.8);
+        item.life = 0.28 + Math.random() * 0.3;
+        item.maxLife = 0.58;
+        item.size = Math.random() > 0.45 ? 2 : 1;
+        item.color = colorOverride || (Math.random() > 0.35 ? "#b9f4ff" : "#5be2ff");
       }
     }
 
     spawnLightPulse(worldX, worldY, color = "rgba(190, 250, 255, 0.7)") {
-      this.pulses.push({
-        x: worldX,
-        y: worldY,
-        radius: 4,
-        maxRadius: 44,
-        life: 0.48,
-        maxLife: 0.48,
-        color,
-      });
+      let item;
+      if (this.pulses.length >= CONFIG.MAX_PULSES) {
+        item = this.pulses[0];
+      } else {
+        item = this._pulsePool.length > 0 ? this._pulsePool.pop() : {};
+        this.pulses.push(item);
+      }
+      item.x = worldX;
+      item.y = worldY;
+      item.radius = 4;
+      item.maxRadius = 44;
+      item.life = 0.48;
+      item.maxLife = 0.48;
+      item.color = color;
       this.spawnSnowBurst(worldX, worldY, 7, 85, -40);
     }
 
     spawnFloatingText(worldX, worldY, text, color = "#8cffda") {
-      this.floatingTexts.push({
-        x: worldX,
-        y: worldY,
-        text,
-        color,
-        life: 1.5,
-        maxLife: 1.5,
-      });
+      let item;
+      if (this.floatingTexts.length >= CONFIG.MAX_FLOATING_TEXTS) {
+        item = this.floatingTexts[0];
+      } else {
+        item = this._textPool.length > 0 ? this._textPool.pop() : {};
+        this.floatingTexts.push(item);
+      }
+      item.x = worldX;
+      item.y = worldY;
+      item.text = text;
+      item.color = color;
+      item.life = 1.5;
+      item.maxLife = 1.5;
     }
 
     update(dt, time, cameraDeltaX, windBoost = 1) {
-      for (const flake of this.snowflakes) {
-        flake.y += flake.speedY * dt * (windBoost > 1 ? 1.15 : 1);
-        flake.x += (flake.speedX * windBoost + Math.sin(time * 1.3 + flake.phase) * flake.swayAmp) * dt;
+      const windMult = windBoost > 1 ? 1.15 : 1;
+      const timeWind = time * 1.3;
+      const flakes = this.snowflakes;
+      for (let i = 0; i < flakes.length; i++) {
+        const flake = flakes[i];
+        flake.y += flake.speedY * dt * windMult;
+        flake.x += (flake.speedX * windBoost + Math.sin(timeWind + flake.phase) * flake.swayAmp) * dt;
         flake.x -= cameraDeltaX * (0.25 + flake.size * 0.15);
 
         if (flake.y > CONFIG.HEIGHT + 4) {
@@ -874,7 +1065,9 @@
         if (flake.x > CONFIG.WIDTH + 6) flake.x -= CONFIG.WIDTH + 10;
       }
 
-      for (const mote of this.motes) {
+      const motes = this.motes;
+      for (let i = 0; i < motes.length; i++) {
+        const mote = motes[i];
         mote.x += (mote.vx + Math.sin(time + mote.phase) * 7) * dt;
         mote.y += mote.vy * dt;
         if (mote.y < 30) {
@@ -883,11 +1076,15 @@
         }
       }
 
-      for (let i = this.bursts.length - 1; i >= 0; i--) {
-        const p = this.bursts[i];
+      const bursts = this.bursts;
+      for (let i = bursts.length - 1; i >= 0; i--) {
+        const p = bursts[i];
         p.life -= dt;
         if (p.life <= 0) {
-          this.bursts.splice(i, 1);
+          if (this._burstPool.length < CONFIG.MAX_BURSTS) this._burstPool.push(p);
+          const lastIdx = bursts.length - 1;
+          if (i !== lastIdx) bursts[i] = bursts[lastIdx];
+          bursts.pop();
           continue;
         }
         p.vy += 260 * dt;
@@ -895,23 +1092,31 @@
         p.y += p.vy * dt;
       }
 
-      for (let i = this.pulses.length - 1; i >= 0; i--) {
-        const pulse = this.pulses[i];
+      const pulses = this.pulses;
+      for (let i = pulses.length - 1; i >= 0; i--) {
+        const pulse = pulses[i];
         pulse.life -= dt;
         if (pulse.life <= 0) {
-          this.pulses.splice(i, 1);
+          if (this._pulsePool.length < CONFIG.MAX_PULSES) this._pulsePool.push(pulse);
+          const lastIdx = pulses.length - 1;
+          if (i !== lastIdx) pulses[i] = pulses[lastIdx];
+          pulses.pop();
           continue;
         }
         const progress = 1 - pulse.life / pulse.maxLife;
-        pulse.radius = 4 + (pulse.maxRadius - 4) * (1 - Math.pow(1 - progress, 2));
+        pulse.radius = 4 + (pulse.maxRadius - 4) * (1 - (1 - progress) * (1 - progress));
       }
 
-      for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
-        const ft = this.floatingTexts[i];
+      const texts = this.floatingTexts;
+      for (let i = texts.length - 1; i >= 0; i--) {
+        const ft = texts[i];
         ft.life -= dt;
         ft.y -= 18 * dt;
         if (ft.life <= 0) {
-          this.floatingTexts.splice(i, 1);
+          if (this._textPool.length < CONFIG.MAX_FLOATING_TEXTS) this._textPool.push(ft);
+          const lastIdx = texts.length - 1;
+          if (i !== lastIdx) texts[i] = texts[lastIdx];
+          texts.pop();
         }
       }
     }
@@ -919,66 +1124,105 @@
     renderWorldParticles(ctx, cameraX, time) {
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      for (const mote of this.motes) {
+      ctx.fillStyle = "#6cecff";
+      const time3 = time * 3;
+      const motes = this.motes;
+      for (let i = 0; i < motes.length; i++) {
+        const mote = motes[i];
         const sx = Math.round(mote.x - cameraX);
         if (sx < -8 || sx > CONFIG.WIDTH + 8) continue;
         const sy = Math.round(mote.y);
-        const pulse = 0.65 + 0.35 * Math.sin(time * 3 + mote.phase);
-        ctx.fillStyle = `rgba(108, 236, 255, ${(mote.alpha * pulse).toFixed(3)})`;
-        ctx.fillRect(sx, sy, Math.ceil(mote.radius), Math.ceil(mote.radius));
+        if (sy < -8 || sy > CONFIG.HEIGHT + 8) continue;
+        const pulse = 0.65 + 0.35 * Math.sin(time3 + mote.phase);
+        ctx.globalAlpha = mote.alpha * pulse;
+        ctx.fillRect(sx, sy, mote.sizePx, mote.sizePx);
       }
 
-      for (const pulse of this.pulses) {
-        const alpha = (pulse.life / pulse.maxLife) * 0.75;
-        const sx = Math.round(pulse.x - cameraX);
-        const sy = Math.round(pulse.y);
-
-        const grad = ctx.createRadialGradient(sx, sy, 1, sx, sy, pulse.radius);
-        grad.addColorStop(0, `rgba(190, 250, 255, ${(alpha * 0.65).toFixed(3)})`);
-        grad.addColorStop(0.65, `rgba(75, 225, 255, ${(alpha * 0.32).toFixed(3)})`);
-        grad.addColorStop(1, "rgba(75, 225, 255, 0)");
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(sx, sy, pulse.radius, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.strokeStyle = `rgba(175, 248, 255, ${alpha.toFixed(3)})`;
+      if (this.pulses.length > 0) {
+        const pulseGrad = getCachedRadialGlow(ctx, "world_pulse_glow", 1, 44, [
+          [0, "rgba(190, 250, 255, 0.65)"],
+          [0.65, "rgba(75, 225, 255, 0.32)"],
+          [1, "rgba(75, 225, 255, 0)"],
+        ]);
+        ctx.strokeStyle = "#aff8ff";
         ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(sx, sy, Math.round(pulse.radius), 0, Math.PI * 2);
-        ctx.stroke();
+        for (let i = 0; i < this.pulses.length; i++) {
+          const pulse = this.pulses[i];
+          const sx = Math.round(pulse.x - cameraX);
+          if (sx < -52 || sx > CONFIG.WIDTH + 52) continue;
+          const sy = Math.round(pulse.y);
+          if (sy < -52 || sy > CONFIG.HEIGHT + 52) continue;
+          const alpha = (pulse.life / pulse.maxLife) * 0.75;
+          const scale = pulse.radius / 44;
+
+          ctx.globalAlpha = alpha;
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.scale(scale, scale);
+          ctx.fillStyle = pulseGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, 44, 0, TWO_PI);
+          ctx.fill();
+          ctx.restore();
+
+          ctx.beginPath();
+          ctx.arc(sx, sy, Math.round(pulse.radius), 0, TWO_PI);
+          ctx.stroke();
+        }
       }
       ctx.restore();
 
-      for (const p of this.bursts) {
-        const alpha = Math.max(0, Math.min(1, p.life / p.maxLife));
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = p.color;
-        ctx.fillRect(Math.round(p.x - cameraX), Math.round(p.y), p.size, p.size);
+      let lastBurstColor = "";
+      const bursts = this.bursts;
+      for (let i = 0; i < bursts.length; i++) {
+        const p = bursts[i];
+        const sx = Math.round(p.x - cameraX);
+        if (sx < -6 || sx > CONFIG.WIDTH + 6) continue;
+        const sy = Math.round(p.y);
+        if (sy < -6 || sy > CONFIG.HEIGHT + 6) continue;
+        const alpha = p.life / p.maxLife;
+        ctx.globalAlpha = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha;
+        if (p.color !== lastBurstColor) {
+          lastBurstColor = p.color;
+          ctx.fillStyle = lastBurstColor;
+        }
+        ctx.fillRect(sx, sy, p.size, p.size);
       }
-      ctx.globalAlpha = 1;
 
-      ctx.font = "bold 9px Consolas, monospace";
-      ctx.textAlign = "center";
-      for (const ft of this.floatingTexts) {
-        const alpha = Math.max(0, Math.min(1, ft.life / (ft.maxLife * 0.5)));
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = "#041020";
-        ctx.fillText(ft.text, Math.round(ft.x - cameraX) + 1, Math.round(ft.y) + 1);
-        ctx.fillStyle = ft.color;
-        ctx.fillText(ft.text, Math.round(ft.x - cameraX), Math.round(ft.y));
+      if (this.floatingTexts.length > 0) {
+        ctx.font = "bold 9px Consolas, monospace";
+        ctx.textAlign = "center";
+        for (let i = 0; i < this.floatingTexts.length; i++) {
+          const ft = this.floatingTexts[i];
+          const sx = Math.round(ft.x - cameraX);
+          if (sx < -100 || sx > CONFIG.WIDTH + 100) continue;
+          const sy = Math.round(ft.y);
+          if (sy < -24 || sy > CONFIG.HEIGHT + 24) continue;
+          const alpha = Math.max(0, Math.min(1, ft.life / (ft.maxLife * 0.5)));
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = "#041020";
+          ctx.fillText(ft.text, sx + 1, sy + 1);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, sx, sy);
+        }
+        ctx.textAlign = "left";
       }
       ctx.globalAlpha = 1;
-      ctx.textAlign = "left";
     }
 
     renderScreenSnow(ctx, quality = "high") {
       const step = quality === "balanced" ? 2 : 1;
-      for (let i = 0; i < this.snowflakes.length; i += step) {
-        const flake = this.snowflakes[i];
-        ctx.fillStyle = `rgba(220, 248, 255, ${flake.alpha.toFixed(2)})`;
-        ctx.fillRect(Math.round(flake.x), Math.round(flake.y), flake.size, flake.size);
+      ctx.fillStyle = "#dcf8ff";
+      for (let b = 0; b < 4; b++) {
+        const band = this.snowBands[b];
+        if (band.length === 0) continue;
+        ctx.globalAlpha = SNOW_BAND_ALPHAS[b];
+        for (let i = 0; i < band.length; i += step) {
+          const flake = band[i];
+          ctx.fillRect(Math.round(flake.x), Math.round(flake.y), flake.size, flake.size);
+        }
       }
+      ctx.globalAlpha = 1;
     }
   }
 
@@ -1024,28 +1268,41 @@
 
     renderBackground(ctx, cameraX, time, theme = "ridge", quality = "high") {
       const isIcefield = theme === "icefield";
-
-      const skyGrad = ctx.createLinearGradient(0, 0, 0, CONFIG.HEIGHT);
-      if (isIcefield) {
-        skyGrad.addColorStop(0, "#020410");
-        skyGrad.addColorStop(0.4, "#0b1738");
-        skyGrad.addColorStop(0.78, "#142f5e");
-        skyGrad.addColorStop(1, "#081933");
-      } else {
-        skyGrad.addColorStop(0, "#020814");
-        skyGrad.addColorStop(0.45, "#071832");
-        skyGrad.addColorStop(0.82, "#0d294d");
-        skyGrad.addColorStop(1, "#07162a");
+      const cache = getCtxRenderCache(ctx);
+      const skyKey = isIcefield ? "sky_grad_ice" : "sky_grad_ridge";
+      let skyGrad = cache ? cache[skyKey] : null;
+      if (!skyGrad) {
+        skyGrad = ctx.createLinearGradient(0, 0, 0, CONFIG.HEIGHT);
+        if (isIcefield) {
+          skyGrad.addColorStop(0, "#020410");
+          skyGrad.addColorStop(0.4, "#0b1738");
+          skyGrad.addColorStop(0.78, "#142f5e");
+          skyGrad.addColorStop(1, "#081933");
+        } else {
+          skyGrad.addColorStop(0, "#020814");
+          skyGrad.addColorStop(0.45, "#071832");
+          skyGrad.addColorStop(0.82, "#0d294d");
+          skyGrad.addColorStop(1, "#07162a");
+        }
+        if (cache) cache[skyKey] = skyGrad;
       }
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
 
-      for (const star of this.stars) {
-        const sx = Math.round((star.x - cameraX * 0.04 + CONFIG.WIDTH * 4) % CONFIG.WIDTH);
-        const twinkle = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(time * 1.8 + star.phase));
-        ctx.fillStyle = isIcefield
-          ? `rgba(175, 225, 255, ${twinkle.toFixed(2)})`
-          : `rgba(195, 240, 255, ${twinkle.toFixed(2)})`;
+      const starPalette = isIcefield ? STAR_COLORS_ICEFIELD : STAR_COLORS_RIDGE;
+      const starTime = time * 1.8;
+      const starShift = cameraX * 0.04;
+      let lastStarColor = "";
+      for (let i = 0; i < this.stars.length; i++) {
+        const star = this.stars[i];
+        const sx = Math.round((star.x - starShift + CONFIG.WIDTH * 4) % CONFIG.WIDTH);
+        const normTwinkle = 0.5 + 0.5 * Math.sin(starTime + star.phase);
+        const idx = Math.min(STAR_ALPHA_STEPS - 1, Math.max(0, (normTwinkle * STAR_ALPHA_STEPS) | 0));
+        const col = starPalette[idx];
+        if (col !== lastStarColor) {
+          lastStarColor = col;
+          ctx.fillStyle = col;
+        }
         ctx.fillRect(sx, star.y, star.size, star.size);
       }
 
@@ -1066,27 +1323,25 @@
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
       const bandCount = isIcefield ? (quality === "balanced" ? 2 : 4) : (quality === "balanced" ? 2 : 3);
-      const colWidth = quality === "balanced" ? 16 : 6;
+      const colWidth = quality === "balanced" ? 16 : 8;
+      const camPhase = cameraX * 0.002;
       for (let b = 0; b < bandCount; b++) {
         const baseY = (isIcefield ? 34 : 46) + b * 20;
+        const alpha = 0.045 + (b === 1 ? 0.03 : 0.015);
+        if (isIcefield) {
+          ctx.fillStyle = b % 2 === 0 ? "#48d2ff" : "#9478ff";
+          ctx.globalAlpha = b % 2 === 0 ? alpha : alpha * 0.95;
+        } else {
+          ctx.fillStyle = b % 2 === 0 ? "#3cd7ff" : "#69f5e4";
+          ctx.globalAlpha = alpha;
+        }
+        const tBand = time * (0.45 + b * 0.1) + camPhase + b;
+        const tCos = -time * 0.3 + b * 2;
+        const tHeight = time + b;
         for (let x = 0; x < CONFIG.WIDTH; x += colWidth) {
-          const wave =
-            Math.sin(x * 0.015 + time * (0.45 + b * 0.1) + cameraX * 0.002 + b) * 14 +
-            Math.cos(x * 0.032 - time * 0.3 + b * 2) * 7;
-          const height = 22 + Math.sin(x * 0.02 + time + b) * 10;
+          const wave = Math.sin(x * 0.015 + tBand) * 14 + Math.cos(x * 0.032 + tCos) * 7;
+          const height = 22 + Math.sin(x * 0.02 + tHeight) * 10;
           const y = Math.round(baseY + wave);
-          const alpha = 0.045 + (b === 1 ? 0.03 : 0.015);
-          if (isIcefield) {
-            ctx.fillStyle =
-              b % 2 === 0
-                ? `rgba(72, 210, 255, ${alpha})`
-                : `rgba(148, 120, 255, ${(alpha * 0.95).toFixed(3)})`;
-          } else {
-            ctx.fillStyle =
-              b % 2 === 0
-                ? `rgba(60, 215, 255, ${alpha})`
-                : `rgba(105, 245, 228, ${alpha})`;
-          }
           ctx.fillRect(x, y, colWidth, Math.max(8, Math.round(height)));
         }
       }
@@ -1171,10 +1426,16 @@
 
     renderForegroundMist(ctx, time, theme = "ridge") {
       const isIcefield = theme === "icefield";
-      const mistGrad = ctx.createLinearGradient(0, CONFIG.HEIGHT - 72, 0, CONFIG.HEIGHT);
-      mistGrad.addColorStop(0, "rgba(10, 32, 60, 0)");
-      mistGrad.addColorStop(0.65, isIcefield ? "rgba(24, 52, 104, 0.28)" : "rgba(18, 62, 102, 0.24)");
-      mistGrad.addColorStop(1, isIcefield ? "rgba(62, 140, 215, 0.4)" : "rgba(38, 128, 178, 0.34)");
+      const cache = getCtxRenderCache(ctx);
+      const mistKey = isIcefield ? "mist_grad_ice" : "mist_grad_ridge";
+      let mistGrad = cache ? cache[mistKey] : null;
+      if (!mistGrad) {
+        mistGrad = ctx.createLinearGradient(0, CONFIG.HEIGHT - 72, 0, CONFIG.HEIGHT);
+        mistGrad.addColorStop(0, "rgba(10, 32, 60, 0)");
+        mistGrad.addColorStop(0.65, isIcefield ? "rgba(24, 52, 104, 0.28)" : "rgba(18, 62, 102, 0.24)");
+        mistGrad.addColorStop(1, isIcefield ? "rgba(62, 140, 215, 0.4)" : "rgba(38, 128, 178, 0.34)");
+        if (cache) cache[mistKey] = mistGrad;
+      }
       ctx.fillStyle = mistGrad;
       ctx.fillRect(0, CONFIG.HEIGHT - 72, CONFIG.WIDTH, 72);
 
@@ -1222,13 +1483,16 @@
       if (sx + this.width < -16 || sx > CONFIG.WIDTH + 16) return;
       const sy = Math.round(this.y);
 
-      for (const icicle of this.icicles) {
-        const ix = sx + icicle.offsetX;
-        const iy = sy + this.height;
-        ctx.fillStyle = "#2b73a3";
-        ctx.fillRect(ix, iy, icicle.width, Math.ceil(icicle.length * 0.55));
-        ctx.fillStyle = "#76e4ff";
-        ctx.fillRect(ix, iy, 1, icicle.length);
+      const iy = sy + this.height;
+      ctx.fillStyle = "#2b73a3";
+      for (let i = 0; i < this.icicles.length; i++) {
+        const icicle = this.icicles[i];
+        ctx.fillRect(sx + icicle.offsetX, iy, icicle.width, Math.ceil(icicle.length * 0.55));
+      }
+      ctx.fillStyle = "#76e4ff";
+      for (let i = 0; i < this.icicles.length; i++) {
+        const icicle = this.icicles[i];
+        ctx.fillRect(sx + icicle.offsetX, iy, 1, icicle.length);
       }
 
       ctx.fillStyle = this.variant === "bridge" ? "#113558" : "#0b223f";
@@ -1656,14 +1920,16 @@
 
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      const radius = 30 * this.scale * pulse;
-      const grad = ctx.createRadialGradient(sx, sy - 10, 2, sx, sy - 10, radius);
-      grad.addColorStop(0, "rgba(130, 245, 255, 0.36)");
-      grad.addColorStop(0.5, "rgba(40, 195, 245, 0.14)");
-      grad.addColorStop(1, "rgba(40, 195, 245, 0)");
-      ctx.fillStyle = grad;
+      ctx.translate(sx, sy - 10);
+      const scale = (30 * this.scale * pulse) / 30;
+      ctx.scale(scale, scale);
+      ctx.fillStyle = getCachedRadialGlow(ctx, "beacon_glow", 2, 30, [
+        [0, "rgba(130, 245, 255, 0.36)"],
+        [0.5, "rgba(40, 195, 245, 0.14)"],
+        [1, "rgba(40, 195, 245, 0)"],
+      ]);
       ctx.beginPath();
-      ctx.arc(sx, sy - 10, radius, 0, Math.PI * 2);
+      ctx.arc(0, 0, 30, 0, TWO_PI);
       ctx.fill();
       ctx.restore();
 
@@ -1907,23 +2173,46 @@
         this.hasActiveTarget && !this.isAligned && Math.abs(this.angleDiff) <= this.alignTolerance * 2.2;
       const misalignPulse = this.misalignedExposeTimer > 0 ? 0.55 + 0.45 * Math.sin(time * 18) : 0;
 
-      // Glowing ambient halo around mechanical aperture
+      // Glowing ambient halo & volumetric light beam via cached centered gradients (zero per-frame gradient allocs)
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
+      ctx.translate(sx, sy);
+
       const glowR = this.isAligned ? outerRadius + 13 : outerRadius + 6;
-      const haloGrad = ctx.createRadialGradient(sx, sy, 4, sx, sy, glowR);
+      const haloScale = glowR / 36;
+      let haloKey;
+      let haloAlpha = 1;
+      let haloStops;
       if (this.isAligned) {
-        haloGrad.addColorStop(0, `rgba(110, 255, 200, ${(0.22 + 0.12 * this.alignmentQuality).toFixed(2)})`);
+        haloKey = "aperture_halo_aligned";
+        haloAlpha = Math.min(1, (0.22 + 0.12 * this.alignmentQuality) / 0.34);
+        haloStops = [
+          [0, "rgba(110, 255, 200, 0.34)"],
+          [1, "rgba(82, 220, 255, 0)"],
+        ];
       } else if (this.misalignedExposeTimer > 0) {
-        haloGrad.addColorStop(0, `rgba(255, 110, 140, ${(0.18 * misalignPulse).toFixed(2)})`);
+        haloKey = "aperture_halo_misalign";
+        haloAlpha = misalignPulse;
+        haloStops = [
+          [0, "rgba(255, 110, 140, 0.18)"],
+          [1, "rgba(82, 220, 255, 0)"],
+        ];
       } else {
-        haloGrad.addColorStop(0, "rgba(82, 220, 255, 0.12)");
+        haloKey = "aperture_halo_idle";
+        haloStops = [
+          [0, "rgba(82, 220, 255, 0.12)"],
+          [1, "rgba(82, 220, 255, 0)"],
+        ];
       }
-      haloGrad.addColorStop(1, "rgba(82, 220, 255, 0)");
-      ctx.fillStyle = haloGrad;
+
+      ctx.save();
+      ctx.scale(haloScale, haloScale);
+      ctx.globalAlpha = haloAlpha;
+      ctx.fillStyle = getCachedRadialGlow(ctx, haloKey, 4, 36, haloStops);
       ctx.beginPath();
-      ctx.arc(sx, sy, glowR, 0, Math.PI * 2);
+      ctx.arc(0, 0, 36, 0, TWO_PI);
       ctx.fill();
+      ctx.restore();
 
       // Active animated volumetric light beam (only reaches full resonance when locked & target in range)
       if (this.lightActive) {
@@ -1932,42 +2221,59 @@
         const spread = focusedHit
           ? (this.shutterTier === 2 ? 0.14 : 0.18)
           : (this.shutterTier === 2 ? 0.20 : 0.25);
-        const grad = ctx.createRadialGradient(sx, sy, 4, sx, sy, beamLen);
+        const beamScale = beamLen / 128;
+        let beamKey;
+        let beamStops;
         if (focusedHit) {
-          grad.addColorStop(0, "rgba(175, 255, 238, 0.72)");
-          grad.addColorStop(0.55, "rgba(82, 235, 255, 0.34)");
-          grad.addColorStop(1, "rgba(82, 235, 255, 0)");
+          beamKey = "aperture_beam_hit";
+          beamStops = [
+            [0, "rgba(175, 255, 238, 0.72)"],
+            [0.55, "rgba(82, 235, 255, 0.34)"],
+            [1, "rgba(82, 235, 255, 0)"],
+          ];
         } else if (this.isAligned) {
-          grad.addColorStop(0, "rgba(120, 235, 255, 0.32)");
-          grad.addColorStop(0.55, "rgba(82, 200, 255, 0.12)");
-          grad.addColorStop(1, "rgba(82, 200, 255, 0)");
+          beamKey = "aperture_beam_aligned";
+          beamStops = [
+            [0, "rgba(120, 235, 255, 0.32)"],
+            [0.55, "rgba(82, 200, 255, 0.12)"],
+            [1, "rgba(82, 200, 255, 0)"],
+          ];
         } else {
-          grad.addColorStop(0, "rgba(255, 130, 115, 0.38)");
-          grad.addColorStop(0.55, "rgba(255, 165, 90, 0.13)");
-          grad.addColorStop(1, "rgba(255, 140, 80, 0)");
+          beamKey = "aperture_beam_misalign";
+          beamStops = [
+            [0, "rgba(255, 130, 115, 0.38)"],
+            [0.55, "rgba(255, 165, 90, 0.13)"],
+            [1, "rgba(255, 140, 80, 0)"],
+          ];
         }
-        ctx.fillStyle = grad;
+
+        ctx.save();
+        ctx.scale(beamScale, beamScale);
+        ctx.fillStyle = getCachedRadialGlow(ctx, beamKey, 4, 128, beamStops);
         ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.arc(sx, sy, beamLen, this.angle - spread, this.angle + spread);
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, 128, this.angle - spread, this.angle + spread);
         ctx.closePath();
         ctx.fill();
+        ctx.restore();
 
-        // Animated light caustic ray streaks inside active cone
+        // Animated light caustic ray streaks inside active cone (batched in one path)
         ctx.strokeStyle = focusedHit
           ? "rgba(195, 255, 245, 0.48)"
           : this.isAligned
             ? "rgba(130, 235, 255, 0.24)"
             : "rgba(255, 165, 130, 0.26)";
         ctx.lineWidth = 1;
+        ctx.beginPath();
         for (let r = -1; r <= 1; r++) {
           const rayA = this.angle + r * spread * 0.48;
+          const cosA = Math.cos(rayA);
+          const sinA = Math.sin(rayA);
           const pulseLen = (focusedHit ? 88 : 58) + Math.sin(time * 9 + r * 2) * 14;
-          ctx.beginPath();
-          ctx.moveTo(sx + Math.cos(rayA) * 8, sy + Math.sin(rayA) * 8);
-          ctx.lineTo(sx + Math.cos(rayA) * pulseLen, sy + Math.sin(rayA) * pulseLen);
-          ctx.stroke();
+          ctx.moveTo(cosA * 8, sinA * 8);
+          ctx.lineTo(cosA * pulseLen, sinA * pulseLen);
         }
+        ctx.stroke();
       }
       ctx.restore();
 
@@ -1977,22 +2283,21 @@
       ctx.strokeStyle = "rgba(8, 28, 52, 0.85)";
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(0, 0, outerRadius, 0, Math.PI * 2);
+      ctx.arc(0, 0, outerRadius, 0, TWO_PI);
       ctx.stroke();
 
-      for (let i = 0; i < 12; i++) {
-        const tickAngle = (i * Math.PI * 2) / 12;
-        const r1 = outerRadius - 2;
-        const r2 = outerRadius + 2;
-        ctx.strokeStyle = this.isAligned
-          ? "rgba(110, 255, 200, 0.58)"
-          : "rgba(120, 224, 255, 0.45)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(tickAngle) * r1, Math.sin(tickAngle) * r1);
-        ctx.lineTo(Math.cos(tickAngle) * r2, Math.sin(tickAngle) * r2);
-        ctx.stroke();
+      const dialTicks = this.shutterTier === 2 ? APERTURE_DIAL_TICKS_T2 : APERTURE_DIAL_TICKS_T1;
+      ctx.strokeStyle = this.isAligned
+        ? "rgba(110, 255, 200, 0.58)"
+        : "rgba(120, 224, 255, 0.45)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i < dialTicks.length; i++) {
+        const tick = dialTicks[i];
+        ctx.moveTo(tick.x1, tick.y1);
+        ctx.lineTo(tick.x2, tick.y2);
       }
+      ctx.stroke();
 
       // Tangentially overlapping iris shutter blades driven by continuous unwrapped rotation
       const stepA = (Math.PI * 2) / this.bladeCount;
@@ -2253,28 +2558,32 @@
       const sy = Math.round(this.y);
       const centerY = sy - 22;
 
-      const dirX = Math.cos(this.lightAngle);
-      const dirY = Math.sin(this.lightAngle);
       const shaftLen = 175;
-      const topX = sx + dirX * shaftLen;
-      const topY = centerY + dirY * shaftLen;
+      const dx = Math.cos(this.lightAngle) * shaftLen;
+      const dy = Math.sin(this.lightAngle) * shaftLen;
+
+      if (this._gradCtx !== ctx) {
+        this._gradCtx = ctx;
+        const gradN = ctx.createLinearGradient(dx, dy, 0, 0);
+        gradN.addColorStop(0, "rgba(255, 230, 145, 0.03)");
+        gradN.addColorStop(0.7, "rgba(130, 238, 255, 0.15)");
+        gradN.addColorStop(1, "rgba(130, 238, 255, 0.30)");
+        this._shaftGradNorm = gradN;
+
+        const gradC = ctx.createLinearGradient(dx, dy, 0, 0);
+        gradC.addColorStop(0, "rgba(110, 255, 200, 0.05)");
+        gradC.addColorStop(1, "rgba(110, 255, 200, 0.30)");
+        this._shaftGradCap = gradC;
+      }
 
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      const shaftGrad = ctx.createLinearGradient(topX, topY, sx, centerY);
-      if (this.captured) {
-        shaftGrad.addColorStop(0, "rgba(110, 255, 200, 0.05)");
-        shaftGrad.addColorStop(1, "rgba(110, 255, 200, 0.30)");
-      } else {
-        shaftGrad.addColorStop(0, "rgba(255, 230, 145, 0.03)");
-        shaftGrad.addColorStop(0.7, "rgba(130, 238, 255, 0.15)");
-        shaftGrad.addColorStop(1, "rgba(130, 238, 255, 0.30)");
-      }
-      ctx.strokeStyle = shaftGrad;
+      ctx.translate(sx, centerY);
+      ctx.strokeStyle = this.captured ? this._shaftGradCap : this._shaftGradNorm;
       ctx.lineWidth = 14 + Math.sin(time * 3.2) * 2;
       ctx.beginPath();
-      ctx.moveTo(topX, topY);
-      ctx.lineTo(sx, centerY);
+      ctx.moveTo(dx, dy);
+      ctx.lineTo(0, 0);
       ctx.stroke();
 
       // Inner bright directional skylight filament
@@ -2283,15 +2592,16 @@
         : "rgba(255, 238, 175, 0.22)";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(topX, topY);
-      ctx.lineTo(sx, centerY);
+      ctx.moveTo(dx, dy);
+      ctx.lineTo(0, 0);
       ctx.stroke();
 
+      ctx.fillStyle = this.captured ? "rgba(135, 255, 215, 0.72)" : "rgba(255, 232, 160, 0.85)";
+      const baseT = time * 0.55;
       for (let i = 0; i < 4; i++) {
-        const t = (time * 0.55 + i * 0.25) % 1;
-        const px = topX + (sx - topX) * t;
-        const py = topY + (centerY - topY) * t;
-        ctx.fillStyle = this.captured ? "rgba(135, 255, 215, 0.72)" : "rgba(255, 232, 160, 0.85)";
+        const t = (baseT + i * 0.25) % 1;
+        const px = dx * (1 - t);
+        const py = dy * (1 - t);
         ctx.fillRect(Math.round(px - 1), Math.round(py - 1), 2, 2);
       }
       ctx.restore();
@@ -2342,20 +2652,23 @@
         ctx.lineTo(sx, centerY);
         ctx.stroke();
 
-        // Target impact bloom
-        const hitGrad = ctx.createRadialGradient(sx, centerY, 2, sx, centerY, 22);
-        hitGrad.addColorStop(0, "rgba(195, 255, 240, 0.72)");
-        hitGrad.addColorStop(1, "rgba(110, 255, 200, 0)");
-        ctx.fillStyle = hitGrad;
+        // Target impact bloom (cached gradient)
+        ctx.save();
+        ctx.translate(sx, centerY);
+        ctx.fillStyle = getCachedRadialGlow(ctx, "silhouette_hit_bloom", 2, 22, [
+          [0, "rgba(195, 255, 240, 0.72)"],
+          [1, "rgba(110, 255, 200, 0)"],
+        ]);
         ctx.beginPath();
-        ctx.arc(sx, centerY, 22, 0, Math.PI * 2);
+        ctx.arc(0, 0, 22, 0, TWO_PI);
         ctx.fill();
+        ctx.restore();
 
+        ctx.fillStyle = "#eafffa";
         for (let p = 0; p < 3; p++) {
           const pt = (time * 2.4 + p * 0.33) % 1;
           const bx = ax + (sx - ax) * pt;
           const by = ay + (centerY - ay) * pt;
-          ctx.fillStyle = "#eafffa";
           ctx.fillRect(Math.round(bx - 1), Math.round(by - 1), 3, 3);
         }
         ctx.restore();
@@ -2411,6 +2724,7 @@
 
     reset(player = null) {
       this.history = [];
+      this.historyHead = 0;
       this.trailGhosts = [];
       this.ghostTimer = 0;
       this.active = false;
@@ -2451,19 +2765,21 @@
     }
 
     _sampleHistoryAt(targetTime) {
-      const len = this.history.length;
-      if (len === 0) return null;
-      if (targetTime <= this.history[0].t || len === 1) {
-        return { prev: this.history[0], next: this.history[0], alpha: 0 };
+      const head = this.historyHead;
+      const len = this.history.length - head;
+      if (len <= 0) return null;
+      const first = this.history[head];
+      if (targetTime <= first.t || len === 1) {
+        return { prev: first, next: first, alpha: 0 };
       }
-      const last = this.history[len - 1];
+      const last = this.history[this.history.length - 1];
       if (targetTime >= last.t) {
         return { prev: last, next: last, alpha: 0 };
       }
 
-      // Binary search for exact bracketing timestamps [lo, lo + 1]
-      let lo = 0;
-      let hi = len - 2;
+      // Binary search for exact bracketing timestamps [mid, mid + 1]
+      let lo = head;
+      let hi = this.history.length - 2;
       while (lo <= hi) {
         const mid = (lo + hi) >> 1;
         if (this.history[mid].t <= targetTime) {
@@ -2485,7 +2801,7 @@
     update(dt, elapsedTime, player) {
       if (this.paused || dt <= 0) return;
 
-      const hadHistory = this.history.length > 0;
+      const hadHistory = this.history.length - this.historyHead > 0;
       this.prevX = this.x;
       this.prevY = this.y;
 
@@ -2502,42 +2818,52 @@
         });
       }
 
-      const sample = {
-        t: elapsedTime,
-        x: player.x,
-        y: player.y,
-        vx: player.vx || 0,
-        vy: player.vy || 0,
-        facing: player.facing,
-        animState: player.animState,
-        animTimer: player.animTimer,
-      };
       const lastEntry = this.history[this.history.length - 1];
       if (lastEntry && Math.abs(elapsedTime - lastEntry.t) <= 1e-7) {
-        this.history[this.history.length - 1] = sample;
+        lastEntry.x = player.x;
+        lastEntry.y = player.y;
+        lastEntry.vx = player.vx || 0;
+        lastEntry.vy = player.vy || 0;
+        lastEntry.facing = player.facing;
+        lastEntry.animState = player.animState;
+        lastEntry.animTimer = player.animTimer;
       } else if (!lastEntry || elapsedTime > lastEntry.t) {
-        this.history.push(sample);
+        this.history.push({
+          t: elapsedTime,
+          x: player.x,
+          y: player.y,
+          vx: player.vx || 0,
+          vy: player.vy || 0,
+          facing: player.facing,
+          animState: player.animState,
+          animTimer: player.animTimer,
+        });
       }
 
       const targetTime = Math.max(0, elapsedTime - CONFIG.SHADOW_DELAY);
-      // Never prune past targetTime so historical bracket stays intact without jumps
+      // Advance circular read offset instead of O(n) shift() every tick; compact periodically
       const pruneBefore = targetTime - 0.75;
-      while (this.history.length > 2 && this.history[1].t <= pruneBefore) {
-        this.history.shift();
+      while (this.history.length - this.historyHead > 2 && this.history[this.historyHead + 1].t <= pruneBefore) {
+        this.historyHead++;
+      }
+      if (this.historyHead >= 120) {
+        this.history = this.history.slice(this.historyHead);
+        this.historyHead = 0;
       }
 
       if (elapsedTime < CONFIG.SHADOW_DELAY) {
+        const originSample = this.history[this.historyHead];
         this.active = false;
         this.timeUntilSpawn = Math.max(0, CONFIG.SHADOW_DELAY - elapsedTime);
         this.warningLevel = "FORMING";
         this.distanceToPlayer = Infinity;
-        this.sampledTimestamp = this.history[0].t;
+        this.sampledTimestamp = originSample.t;
         this.measuredDelay = elapsedTime;
-        this.x = this.history[0].x;
-        this.y = this.history[0].y;
-        this.facing = this.history[0].facing;
-        this.animState = this.history[0].animState;
-        this.animTimer = this.history[0].animTimer;
+        this.x = originSample.x;
+        this.y = originSample.y;
+        this.facing = originSample.facing;
+        this.animState = originSample.animState;
+        this.animTimer = originSample.animTimer;
         if (!hadHistory) {
           this.prevX = this.x;
           this.prevY = this.y;
@@ -2580,7 +2906,9 @@
       for (let i = this.trailGhosts.length - 1; i >= 0; i--) {
         this.trailGhosts[i].life -= dt;
         if (this.trailGhosts[i].life <= 0) {
-          this.trailGhosts.splice(i, 1);
+          const lastIdx = this.trailGhosts.length - 1;
+          if (i !== lastIdx) this.trailGhosts[i] = this.trailGhosts[lastIdx];
+          this.trailGhosts.pop();
         }
       }
 
@@ -2636,30 +2964,38 @@
 
         // Swirling convergence wisps as 3.0s spawn approaches
         const wispR = Math.max(2, (1 - progress) * 14);
+        ctx.fillStyle = "#ff5c82";
+        ctx.globalAlpha = 0.5 * pulse;
         for (let k = 0; k < 3; k++) {
-          const wa = time * 4 + (k * Math.PI * 2) / 3;
+          const wa = time * 4 + (k * TWO_PI) / 3;
           const wx = centerX + Math.cos(wa) * wispR;
           const wy = drawY + 12 + Math.sin(wa) * wispR;
-          ctx.fillStyle = `rgba(255, 92, 130, ${(0.5 * pulse).toFixed(2)})`;
           ctx.fillRect(Math.round(wx - 1), Math.round(wy - 1), 2, 2);
         }
 
-        ctx.fillStyle = `rgba(20, 12, 38, ${(0.35 + 0.45 * progress).toFixed(2)})`;
+        ctx.fillStyle = "#140c26";
+        ctx.globalAlpha = 0.35 + 0.45 * progress;
         ctx.fillRect(centerX - 4, drawY + 6, 8, 12);
         ctx.restore();
         return;
       }
 
-      // Render fading afterimage ghosts with atmospheric drift
-      for (const ghost of this.trailGhosts) {
-        const gx = Math.round(ghost.x - cameraX);
-        if (gx < -24 || gx > CONFIG.WIDTH + 24) continue;
-        const t = ghost.life / ghost.maxLife;
-        const ga = t * 0.34;
-        ctx.fillStyle = `rgba(140, 28, 82, ${ga.toFixed(2)})`;
-        ctx.fillRect(gx + 2, Math.round(ghost.y) + 2, 10, 20);
-        ctx.fillStyle = `rgba(255, 79, 123, ${(ga * 0.55).toFixed(2)})`;
-        ctx.fillRect(gx + 4, Math.round(ghost.y) + 4, 6, 4);
+      // Render fading afterimage ghosts with atmospheric drift (batched without string allocs)
+      if (this.trailGhosts.length > 0) {
+        for (let i = 0; i < this.trailGhosts.length; i++) {
+          const ghost = this.trailGhosts[i];
+          const gx = Math.round(ghost.x - cameraX);
+          if (gx < -24 || gx > CONFIG.WIDTH + 24) continue;
+          const ga = (ghost.life / ghost.maxLife) * 0.34;
+          const gy = Math.round(ghost.y);
+          ctx.globalAlpha = ga;
+          ctx.fillStyle = "#8c1c52";
+          ctx.fillRect(gx + 2, gy + 2, 10, 20);
+          ctx.globalAlpha = ga * 0.55;
+          ctx.fillStyle = "#ff4f7b";
+          ctx.fillRect(gx + 4, gy + 4, 6, 4);
+        }
+        ctx.globalAlpha = 1;
       }
 
       if (drawX < -40 || drawX > CONFIG.WIDTH + 40) return;
@@ -2667,13 +3003,15 @@
       const auraPulse = this.warningLevel === "DANGER" ? 0.78 + 0.22 * Math.sin(time * 14) : 1;
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      const auraGrad = ctx.createRadialGradient(centerX, drawY + 11, 2, centerX, drawY + 11, 23);
-      auraGrad.addColorStop(0, `rgba(255, 70, 115, ${(0.38 * auraPulse).toFixed(2)})`);
-      auraGrad.addColorStop(0.6, "rgba(130, 40, 180, 0.16)");
-      auraGrad.addColorStop(1, "rgba(130, 40, 180, 0)");
-      ctx.fillStyle = auraGrad;
+      ctx.globalAlpha = auraPulse;
+      ctx.translate(centerX, drawY + 11);
+      ctx.fillStyle = getCachedRadialGlow(ctx, "shadow_aura", 2, 23, [
+        [0, "rgba(255, 70, 115, 0.38)"],
+        [0.6, "rgba(130, 40, 180, 0.16)"],
+        [1, "rgba(130, 40, 180, 0)"],
+      ]);
       ctx.beginPath();
-      ctx.arc(centerX, drawY + 11, 23, 0, Math.PI * 2);
+      ctx.arc(0, 0, 23, 0, TWO_PI);
       ctx.fill();
       ctx.restore();
 
@@ -2827,12 +3165,14 @@
       if (this.activated) {
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
-        const glow = ctx.createRadialGradient(sx, sy - 24, 1, sx, sy - 24, 18);
-        glow.addColorStop(0, `rgba(110, 255, 200, ${(0.55 * pulse).toFixed(2)})`);
-        glow.addColorStop(1, "rgba(110, 255, 200, 0)");
-        ctx.fillStyle = glow;
+        ctx.globalAlpha = pulse;
+        ctx.translate(sx, sy - 24);
+        ctx.fillStyle = getCachedRadialGlow(ctx, "checkpoint_glow", 1, 18, [
+          [0, "rgba(110, 255, 200, 0.55)"],
+          [1, "rgba(110, 255, 200, 0)"],
+        ]);
         ctx.beginPath();
-        ctx.arc(sx, sy - 24, 18, 0, Math.PI * 2);
+        ctx.arc(0, 0, 18, 0, TWO_PI);
         ctx.fill();
         ctx.restore();
 
@@ -2896,13 +3236,14 @@
       if (this.unlocked) {
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
-        const grad = ctx.createRadialGradient(sx, cy, 2, sx, cy, 32);
-        grad.addColorStop(0, "rgba(210, 255, 245, 0.88)");
-        grad.addColorStop(0.5, "rgba(72, 232, 255, 0.44)");
-        grad.addColorStop(1, "rgba(72, 232, 255, 0)");
-        ctx.fillStyle = grad;
+        ctx.translate(sx, cy);
+        ctx.fillStyle = getCachedRadialGlow(ctx, "portal_glow", 2, 32, [
+          [0, "rgba(210, 255, 245, 0.88)"],
+          [0.5, "rgba(72, 232, 255, 0.44)"],
+          [1, "rgba(72, 232, 255, 0)"],
+        ]);
         ctx.beginPath();
-        ctx.arc(sx, cy, 32, 0, Math.PI * 2);
+        ctx.arc(0, 0, 32, 0, TWO_PI);
         ctx.fill();
         ctx.restore();
 
@@ -3244,12 +3585,13 @@
 
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      const auraGrad = ctx.createRadialGradient(centerX, drawY + 8, 2, centerX, drawY + 8, 22);
-      auraGrad.addColorStop(0, "rgba(105, 240, 255, 0.25)");
-      auraGrad.addColorStop(1, "rgba(105, 240, 255, 0)");
-      ctx.fillStyle = auraGrad;
+      ctx.translate(centerX, drawY + 8);
+      ctx.fillStyle = getCachedRadialGlow(ctx, "player_aura", 2, 22, [
+        [0, "rgba(105, 240, 255, 0.25)"],
+        [1, "rgba(105, 240, 255, 0)"],
+      ]);
       ctx.beginPath();
-      ctx.arc(centerX, drawY + 8, 22, 0, Math.PI * 2);
+      ctx.arc(0, 0, 22, 0, TWO_PI);
       ctx.fill();
       ctx.restore();
 
@@ -3580,6 +3922,10 @@
       this.canvasScaleY = 1;
       this.isPortrait = false;
       this._orientationDismissed = false;
+      this._listeners = [];
+      this._orientationTimer = null;
+      this._destroyed = false;
+      this._boundLoop = (ts) => this._loop(ts);
 
       this._bindUIEvents();
       this._handleResize();
@@ -3589,22 +3935,28 @@
       const handleViewportChange = () => this._handleResize();
       const handleOrientationChange = () => {
         this._handleResize();
-        setTimeout(() => this._handleResize(), 120);
+        if (this._orientationTimer !== null) {
+          clearTimeout(this._orientationTimer);
+        }
+        this._orientationTimer = setTimeout(() => {
+          this._orientationTimer = null;
+          if (!this._destroyed) this._handleResize();
+        }, 120);
       };
 
-      window.addEventListener("resize", handleViewportChange);
-      window.addEventListener("orientationchange", handleOrientationChange);
+      this._listen(window, "resize", handleViewportChange);
+      this._listen(window, "orientationchange", handleOrientationChange);
       if (window.screen && window.screen.orientation && typeof window.screen.orientation.addEventListener === "function") {
-        window.screen.orientation.addEventListener("change", handleOrientationChange);
+        this._listen(window.screen.orientation, "change", handleOrientationChange);
       }
       if (window.visualViewport && typeof window.visualViewport.addEventListener === "function") {
-        window.visualViewport.addEventListener("resize", handleViewportChange);
+        this._listen(window.visualViewport, "resize", handleViewportChange);
       }
-      document.addEventListener("fullscreenchange", () => {
+      this._listen(document, "fullscreenchange", () => {
         this._syncFullscreenUI();
         handleViewportChange();
       });
-      document.addEventListener("webkitfullscreenchange", () => {
+      this._listen(document, "webkitfullscreenchange", () => {
         this._syncFullscreenUI();
         handleViewportChange();
       });
@@ -3619,12 +3971,43 @@
           ev.preventDefault();
         }
       };
-      document.addEventListener("gesturestart", blockPinchDuringPlay, { passive: false });
-      document.addEventListener("gesturechange", blockPinchDuringPlay, { passive: false });
+      this._listen(document, "gesturestart", blockPinchDuringPlay, { passive: false });
+      this._listen(document, "gesturechange", blockPinchDuringPlay, { passive: false });
 
       this.loadLevel(1);
       this.setState(GAME_STATES.MENU);
-      this._rafId = requestAnimationFrame((ts) => this._loop(ts));
+      this._rafId = requestAnimationFrame(this._boundLoop);
+    }
+
+    _listen(target, type, handler, opts) {
+      if (!target || typeof target.addEventListener !== "function") return;
+      target.addEventListener(type, handler, opts);
+      this._listeners.push({ target, type, handler, opts });
+    }
+
+    destroy() {
+      if (this._destroyed) return;
+      this._destroyed = true;
+      if (this._rafId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(this._rafId);
+        this._rafId = null;
+      }
+      if (this._orientationTimer !== null) {
+        clearTimeout(this._orientationTimer);
+        this._orientationTimer = null;
+      }
+      if (this._resizeObserver && typeof this._resizeObserver.disconnect === "function") {
+        this._resizeObserver.disconnect();
+        this._resizeObserver = null;
+      }
+      for (const entry of this._listeners) {
+        if (entry.target && typeof entry.target.removeEventListener === "function") {
+          entry.target.removeEventListener(entry.type, entry.handler, entry.opts);
+        }
+      }
+      this._listeners = [];
+      this.input.destroy();
+      this.audio.destroy();
     }
 
     loadLevel(levelId) {
@@ -3982,15 +4365,15 @@
         el.addEventListener("lostpointercapture", endPointer);
       };
 
-      window.addEventListener("pointerup", (ev) => {
+      this._listen(window, "pointerup", (ev) => {
         if (ev && ev.pointerId !== undefined) releasePointer(ev.pointerId);
       });
-      window.addEventListener("pointercancel", (ev) => {
+      this._listen(window, "pointercancel", (ev) => {
         if (ev && ev.pointerId !== undefined) releasePointer(ev.pointerId);
         else clearAllTouchPointers();
       });
-      window.addEventListener("blur", clearAllTouchPointers);
-      document.addEventListener("visibilitychange", () => {
+      this._listen(window, "blur", clearAllTouchPointers);
+      this._listen(document, "visibilitychange", () => {
         if (document.hidden) clearAllTouchPointers();
       });
       this._clearAllTouchPointers = clearAllTouchPointers;
@@ -4486,18 +4869,24 @@
     }
 
     _loop(timestamp) {
+      if (this._destroyed) return;
+      if (!Number.isFinite(timestamp)) {
+        this._rafId = requestAnimationFrame(this._boundLoop);
+        return;
+      }
       if (this.lastTimestamp === 0) {
         this.lastTimestamp = timestamp;
       }
       const rawDt = (timestamp - this.lastTimestamp) / 1000;
       this.lastTimestamp = timestamp;
-      const dt = Math.min(CONFIG.MAX_DT, Math.max(0, rawDt));
+      // Discard massive resume gaps (tab sleep) to prevent simulation & shadow jumps
+      const dt = rawDt > 0 && rawDt <= 0.25 ? Math.min(CONFIG.MAX_DT, rawDt) : 0;
 
       this.update(dt);
       this.render();
       this.input.endFrame();
 
-      this._rafId = requestAnimationFrame((ts) => this._loop(ts));
+      this._rafId = requestAnimationFrame(this._boundLoop);
     }
 
     update(dt) {
@@ -4594,21 +4983,25 @@
         const prevCamX = this.camera.x;
         this.levelBannerTimer = Math.max(0, this.levelBannerTimer - dt);
         this.physicsAccumulator += dt;
+        let subSteps = 0;
 
-        while (this.physicsAccumulator >= CONFIG.FIXED_DT - 1e-6) {
+        while (this.physicsAccumulator >= CONFIG.FIXED_DT - 1e-6 && subSteps < CONFIG.MAX_SUB_STEPS) {
+          subSteps++;
           const stepDt = CONFIG.FIXED_DT;
           this.physicsAccumulator = Math.max(0, this.physicsAccumulator - stepDt);
           this.elapsedPlayTime += stepDt;
 
-          for (const cornice of this.cornices) {
-            cornice.update(stepDt, this.elapsedPlayTime, this.hazards, this.particles, this.player);
+          for (let i = 0; i < this.cornices.length; i++) {
+            this.cornices[i].update(stepDt, this.elapsedPlayTime, this.hazards, this.particles, this.player);
           }
 
           for (let i = this.hazards.length - 1; i >= 0; i--) {
             const hazard = this.hazards[i];
             hazard.update(stepDt, this.solidPlatforms, this.particles);
             if (hazard.dead) {
-              this.hazards.splice(i, 1);
+              const lastIdx = this.hazards.length - 1;
+              if (i !== lastIdx) this.hazards[i] = this.hazards[lastIdx];
+              this.hazards.pop();
               continue;
             }
             if (hazard.overlapsPlayer(this.player)) {
@@ -4649,7 +5042,8 @@
             }
           }
 
-          for (const s of this.silhouettes) {
+          for (let i = 0; i < this.silhouettes.length; i++) {
+            const s = this.silhouettes[i];
             const justCaptured = s.update(stepDt, this.player, this.aperture, this.particles);
             if (justCaptured) {
               this.aperture.closeShutter(true);
@@ -4659,7 +5053,10 @@
                 this.activeCheckpoint.capturedIds.add(s.id);
                 this.activeCheckpoint.exposureRemaining = this.aperture.exposureRemaining;
               }
-              const nowCaptured = this.silhouettes.filter((item) => item.captured).length;
+              let nowCaptured = 0;
+              for (let k = 0; k < this.silhouettes.length; k++) {
+                if (this.silhouettes[k].captured) nowCaptured++;
+              }
               if (nowCaptured === this.silhouettes.length) {
                 this.showFeedback("ALL SILHOUETTES CAPTURED // PORTAL UNLOCKED", 2.6);
               } else {
@@ -4668,7 +5065,10 @@
             }
           }
 
-          const capturedCount = this.silhouettes.filter((s) => s.captured).length;
+          let capturedCount = 0;
+          for (let i = 0; i < this.silhouettes.length; i++) {
+            if (this.silhouettes[i].captured) capturedCount++;
+          }
           this.exitPortal.unlocked =
             this.silhouettes.length > 0 && capturedCount === this.silhouettes.length;
 
@@ -4704,6 +5104,9 @@
             this._triggerLevelComplete();
             return;
           }
+        }
+        if (subSteps >= CONFIG.MAX_SUB_STEPS) {
+          this.physicsAccumulator = Math.min(this.physicsAccumulator, CONFIG.FIXED_DT * 0.99);
         }
 
         this.interpAlpha = this.physicsAccumulator / CONFIG.FIXED_DT;
@@ -4879,7 +5282,10 @@
         hazard.render(ctx, camX, alpha);
       }
 
-      const remainingSilhouettes = this.silhouettes.filter((s) => !s.captured).length;
+      let remainingSilhouettes = 0;
+      for (let i = 0; i < this.silhouettes.length; i++) {
+        if (!this.silhouettes[i].captured) remainingSilhouettes++;
+      }
       this.exitPortal.render(ctx, camX, this.ambientTime, remainingSilhouettes);
 
       for (const silhouette of this.silhouettes) {
@@ -4986,12 +5392,13 @@
 
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      const grad = ctx.createRadialGradient(x, y, 1, x, y, 16);
-      grad.addColorStop(0, "rgba(180, 250, 255, 0.36)");
-      grad.addColorStop(1, "rgba(92, 230, 255, 0)");
-      ctx.fillStyle = grad;
+      ctx.translate(x, y);
+      ctx.fillStyle = getCachedRadialGlow(ctx, "cursor_glow", 1, 16, [
+        [0, "rgba(180, 250, 255, 0.36)"],
+        [1, "rgba(92, 230, 255, 0)"],
+      ]);
       ctx.beginPath();
-      ctx.arc(x, y, 16, 0, Math.PI * 2);
+      ctx.arc(0, 0, 16, 0, TWO_PI);
       ctx.fill();
       ctx.restore();
 
@@ -5004,6 +5411,13 @@
   }
 
   window.addEventListener("DOMContentLoaded", () => {
-    new GlacierApertureGame();
+    const game = new GlacierApertureGame();
+    window.addEventListener(
+      "unload",
+      () => {
+        game.destroy();
+      },
+      { once: true }
+    );
   });
 })();
