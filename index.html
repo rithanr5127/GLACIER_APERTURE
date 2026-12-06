@@ -121,14 +121,24 @@
             Calibrate the mechanical iris, capture frozen silhouettes, and outrun your three-second shadow across collapsing alpine ice.
           </p>
 
+          <div class="menu-progress-pill" id="menu-progress-pill">
+            <span id="menu-prog-sectors">SECTORS: 0/2</span>
+            <span aria-hidden="true">&bull;</span>
+            <span id="menu-prog-captures">CAPTURES: 0</span>
+            <span aria-hidden="true">&bull;</span>
+            <span id="menu-prog-badges">BADGES: 0/8</span>
+            <span class="reward-tag hidden" id="menu-reward-badge">AURORA PRISM</span>
+          </div>
+
           <div class="menu-actions">
             <button type="button" id="btn-start" class="btn btn-primary btn-hero">
               <span>START GAME</span>
               <span class="btn-sub">SECTOR 01 // FROZEN RIDGE</span>
             </button>
 
-            <div class="menu-secondary-grid">
+            <div class="menu-secondary-grid menu-secondary-grid-4">
               <button type="button" id="btn-level-select" class="btn btn-secondary">LEVEL SELECT</button>
+              <button type="button" id="btn-achievements" class="btn btn-secondary">ACHIEVEMENTS</button>
               <button type="button" id="btn-instructions" class="btn btn-secondary">HOW TO PLAY</button>
               <button type="button" id="btn-settings" class="btn btn-secondary">SETTINGS</button>
             </div>
@@ -164,6 +174,7 @@
                 <span>6.5s Light</span>
                 <span>Cornices Off</span>
               </div>
+              <div class="level-card-record" id="lvl1-record">UNCOMPLETED &bull; BEST --:--.-</div>
             </button>
 
             <button type="button" id="btn-level-2" class="level-card level-card-hard">
@@ -178,6 +189,7 @@
                 <span>4.8s Light</span>
                 <span>Cornices Active</span>
               </div>
+              <div class="level-card-record" id="lvl2-record">UNCOMPLETED &bull; BEST --:--.-</div>
             </button>
           </div>
 
@@ -286,11 +298,69 @@
                 <span>Iris: <kbd>Q</kbd>/<kbd>E</kbd>/<kbd>MOUSE</kbd></span>
                 <span>Light: <kbd>F</kbd>/<kbd>CLICK</kbd></span>
               </div>
+
+              <div class="reset-progress-area">
+                <div class="setting-toggle-row">
+                  <span>Saved Progress</span>
+                  <button type="button" id="btn-reset-progress" class="btn btn-danger-outline btn-compact">
+                    Reset Progress
+                  </button>
+                </div>
+                <div class="reset-confirm-box hidden" id="reset-confirm-box" role="alertdialog" aria-label="Confirm reset saved progress">
+                  <p class="reset-confirm-copy">Erase best times, completions, reward &amp; badges?</p>
+                  <div class="reset-confirm-actions">
+                    <button type="button" id="btn-reset-confirm" class="btn btn-danger btn-compact">Confirm Reset</button>
+                    <button type="button" id="btn-reset-cancel" class="btn btn-ghost btn-compact">Cancel</button>
+                  </div>
+                </div>
+                <p class="reset-status-msg hidden" id="reset-status-msg" role="status"></p>
+              </div>
             </div>
           </div>
 
           <div class="button-row">
             <button type="button" id="btn-settings-back" class="btn btn-primary">Back</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Achievements & Records Screen -->
+      <section id="achievements-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="achievements-title" aria-hidden="true">
+        <div class="panel wide-panel">
+          <p class="eyebrow">EXPEDITION ARCHIVE</p>
+          <h2 id="achievements-title" class="panel-title">PROGRESS &amp; ACHIEVEMENTS</h2>
+
+          <div class="results-grid results-grid-4" id="achievements-stats-grid">
+            <div class="result-cell">
+              <span class="hud-label">SECTORS</span>
+              <span class="result-value" id="ach-stat-sectors">0 / 2</span>
+            </div>
+            <div class="result-cell">
+              <span class="hud-label">SILHOUETTES</span>
+              <span class="result-value" id="ach-stat-captures">0</span>
+            </div>
+            <div class="result-cell">
+              <span class="hud-label">L1 BEST</span>
+              <span class="result-value" id="ach-stat-best1">--:--.-</span>
+            </div>
+            <div class="result-cell">
+              <span class="hud-label">L2 BEST</span>
+              <span class="result-value" id="ach-stat-best2">--:--.-</span>
+            </div>
+          </div>
+
+          <div class="reward-banner" id="ach-reward-card">
+            <div class="reward-banner-left">
+              <span class="reward-title">EXPEDITION REWARD // AURORA PRISM CORE</span>
+              <span class="reward-desc" id="ach-reward-desc">Complete both Sector 01 &amp; Sector 02 to unlock the cosmetic Aurora Prism halo on your iris.</span>
+            </div>
+            <span class="level-badge" id="ach-reward-status">LOCKED</span>
+          </div>
+
+          <div class="achievements-grid" id="achievements-list"></div>
+
+          <div class="button-row">
+            <button type="button" id="btn-achievements-back" class="btn btn-primary">Back to Menu</button>
           </div>
         </div>
       </section>
@@ -455,6 +525,11 @@
             </div>
           </div>
 
+          <div class="reward-banner reward-banner-compact hidden" id="final-reward-banner">
+            <span class="reward-title">REWARD UNLOCKED // AURORA PRISM CORE</span>
+            <span class="reward-desc">Prismatic aperture aura enabled for all future runs!</span>
+          </div>
+
           <div class="button-row">
             <button type="button" id="btn-final-replay-all" class="btn btn-primary">Restart Expedition</button>
             <button type="button" id="btn-final-replay-l2" class="btn btn-secondary">Replay Level 2</button>
@@ -462,6 +537,16 @@
           </div>
         </div>
       </section>
+
+      <!-- Non-blocking Achievement Unlock Notification -->
+      <aside id="achievement-toast" class="achievement-toast hidden" role="status" aria-live="polite" aria-hidden="true">
+        <span class="ach-toast-badge" aria-hidden="true">&#9733;</span>
+        <div class="ach-toast-body">
+          <span class="ach-toast-eyebrow">ACHIEVEMENT UNLOCKED</span>
+          <span class="ach-toast-title" id="ach-toast-title">FIRST EXPOSURE</span>
+          <span class="ach-toast-desc" id="ach-toast-desc">Capture your first frozen silhouette.</span>
+        </div>
+      </aside>
     </div>
 
     <!-- Responsive Touch Controls (Floating in Landscape / Docked Below Canvas in Portrait) -->

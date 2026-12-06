@@ -89,6 +89,7 @@
   const GAME_STATES = Object.freeze({
     MENU: "MENU",
     LEVEL_SELECT: "LEVEL_SELECT",
+    ACHIEVEMENTS: "ACHIEVEMENTS",
     INSTRUCTIONS: "INSTRUCTIONS",
     SETTINGS: "SETTINGS",
     LEVEL_INTRO: "LEVEL_INTRO",
@@ -98,6 +99,235 @@
     VICTORY: "VICTORY",
     FINAL_VICTORY: "FINAL_VICTORY",
   });
+
+  const ACHIEVEMENTS_CATALOG = Object.freeze([
+    {
+      id: "first_capture",
+      title: "FIRST EXPOSURE",
+      desc: "Capture your first frozen silhouette.",
+      icon: "✦",
+    },
+    {
+      id: "collector_5",
+      title: "LIGHT COLLECTOR",
+      desc: "Capture 5 silhouettes across expeditions.",
+      icon: "◈",
+    },
+    {
+      id: "ridge_clear",
+      title: "RIDGE PIONEER",
+      desc: "Complete Sector 01 // Frozen Ridge.",
+      icon: "▲",
+    },
+    {
+      id: "icefield_clear",
+      title: "ICEFIELD SURVIVOR",
+      desc: "Complete Sector 02 // Alpine Icefield.",
+      icon: "❄",
+    },
+    {
+      id: "no_fall_sector",
+      title: "GLACIAL PRECISION",
+      desc: "Clear any sector with zero checkpoint retries.",
+      icon: "◎",
+    },
+    {
+      id: "speed_runner",
+      title: "SUB-ZERO SPRINT",
+      desc: "Clear Sector 01 under 45.0s or Sector 02 under 70.0s.",
+      icon: "⚡",
+    },
+    {
+      id: "light_master",
+      title: "PHOTON STEWARD",
+      desc: "Finish any sector with at least 1.8s of exposure left.",
+      icon: "☀",
+    },
+    {
+      id: "dual_expedition",
+      title: "AURORA MASTER",
+      desc: "Complete both sectors to unlock the Aurora Prism Core reward.",
+      icon: "★",
+    },
+  ]);
+
+  const VALID_ACHIEVEMENT_IDS = new Set(ACHIEVEMENTS_CATALOG.map((a) => a.id));
+
+  /**
+   * Persistent progression, level records, achievements, and dual-sector completion reward.
+   * Stored strictly separately from active level state; never bypasses mandatory gameplay objectives.
+   */
+  class ProgressionManager {
+    constructor(storageKey = "glacier_aperture_progress_v1") {
+      this.storageKey = storageKey;
+      this.storageAvailable = false;
+      this.data = this._defaultData();
+      this.load();
+    }
+
+    _defaultData() {
+      return {
+        completedLevels: { 1: false, 2: false },
+        completionsCount: { 1: 0, 2: 0 },
+        bestTimes: { 1: null, 2: null },
+        totalSilhouettesCaptured: 0,
+        achievements: {},
+        rewardUnlocked: false,
+      };
+    }
+
+    _getStorage() {
+      try {
+        if (typeof window === "undefined" || !window.localStorage) return null;
+        const ls = window.localStorage;
+        const probe = "__ga_probe__";
+        ls.setItem(probe, "1");
+        ls.removeItem(probe);
+        return ls;
+      } catch (_err) {
+        return null;
+      }
+    }
+
+    load() {
+      const fresh = this._defaultData();
+      const ls = this._getStorage();
+      this.storageAvailable = Boolean(ls);
+      if (!ls) {
+        this.data = fresh;
+        return;
+      }
+      try {
+        const raw = ls.getItem(this.storageKey);
+        if (!raw) {
+          this.data = fresh;
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") {
+          this.data = fresh;
+          return;
+        }
+        for (const lvl of [1, 2]) {
+          fresh.completedLevels[lvl] = Boolean(
+            parsed.completedLevels && parsed.completedLevels[lvl]
+          );
+          const count = Number(parsed.completionsCount && parsed.completionsCount[lvl]);
+          fresh.completionsCount[lvl] = Number.isFinite(count) && count >= 0 ? Math.floor(count) : 0;
+          const bt = parsed.bestTimes ? parsed.bestTimes[lvl] : null;
+          fresh.bestTimes[lvl] =
+            typeof bt === "number" && Number.isFinite(bt) && bt > 0 ? bt : null;
+        }
+        const tot = Number(parsed.totalSilhouettesCaptured);
+        fresh.totalSilhouettesCaptured =
+          Number.isFinite(tot) && tot >= 0 ? Math.floor(tot) : 0;
+
+        if (parsed.achievements && typeof parsed.achievements === "object") {
+          for (const [id, ts] of Object.entries(parsed.achievements)) {
+            if (VALID_ACHIEVEMENT_IDS.has(id) && typeof ts === "number" && Number.isFinite(ts)) {
+              fresh.achievements[id] = ts;
+            }
+          }
+        }
+        fresh.rewardUnlocked =
+          Boolean(parsed.rewardUnlocked) ||
+          (fresh.completedLevels[1] && fresh.completedLevels[2]);
+        this.data = fresh;
+      } catch (_err) {
+        this.data = fresh;
+      }
+    }
+
+    save() {
+      const ls = this._getStorage();
+      this.storageAvailable = Boolean(ls);
+      if (!ls) return false;
+      try {
+        ls.setItem(this.storageKey, JSON.stringify(this.data));
+        return true;
+      } catch (_err) {
+        return false;
+      }
+    }
+
+    reset() {
+      this.data = this._defaultData();
+      const ls = this._getStorage();
+      this.storageAvailable = Boolean(ls);
+      if (ls) {
+        try {
+          ls.removeItem(this.storageKey);
+        } catch (_err) {}
+      }
+    }
+
+    _unlockAchievement(id, unlockedList) {
+      if (!VALID_ACHIEVEMENT_IDS.has(id) || this.data.achievements[id]) return;
+      this.data.achievements[id] = Date.now();
+      const meta = ACHIEVEMENTS_CATALOG.find((a) => a.id === id);
+      if (meta) unlockedList.push(meta);
+    }
+
+    recordSilhouetteCapture() {
+      this.data.totalSilhouettesCaptured += 1;
+      const newlyUnlocked = [];
+      if (this.data.totalSilhouettesCaptured >= 1) {
+        this._unlockAchievement("first_capture", newlyUnlocked);
+      }
+      if (this.data.totalSilhouettesCaptured >= 5) {
+        this._unlockAchievement("collector_5", newlyUnlocked);
+      }
+      this.save();
+      return newlyUnlocked;
+    }
+
+    recordLevelCompletion(levelId, timeSec, exposureLeft, retryCount = 0) {
+      const lvl = levelId === 2 ? 2 : 1;
+      const cleanTime = Number.isFinite(timeSec) && timeSec > 0 ? timeSec : 0.1;
+
+      this.data.completedLevels[lvl] = true;
+      this.data.completionsCount[lvl] = (this.data.completionsCount[lvl] || 0) + 1;
+
+      const prevBest = this.data.bestTimes[lvl];
+      const isNewBest = prevBest === null || cleanTime < prevBest;
+      if (isNewBest) {
+        this.data.bestTimes[lvl] = Number(cleanTime.toFixed(2));
+      }
+
+      const newlyUnlocked = [];
+      if (lvl === 1) this._unlockAchievement("ridge_clear", newlyUnlocked);
+      if (lvl === 2) this._unlockAchievement("icefield_clear", newlyUnlocked);
+      if (retryCount === 0) this._unlockAchievement("no_fall_sector", newlyUnlocked);
+      if ((lvl === 1 && cleanTime <= 45) || (lvl === 2 && cleanTime <= 70)) {
+        this._unlockAchievement("speed_runner", newlyUnlocked);
+      }
+      if (exposureLeft >= 1.8) {
+        this._unlockAchievement("light_master", newlyUnlocked);
+      }
+
+      const hadReward = this.data.rewardUnlocked;
+      const bothDone = this.data.completedLevels[1] && this.data.completedLevels[2];
+      if (bothDone) {
+        this.data.rewardUnlocked = true;
+        this._unlockAchievement("dual_expedition", newlyUnlocked);
+      }
+
+      this.save();
+      return {
+        isNewBest,
+        newlyUnlocked,
+        rewardJustUnlocked: !hadReward && this.data.rewardUnlocked,
+      };
+    }
+
+    getCompletedSectorCount() {
+      return (this.data.completedLevels[1] ? 1 : 0) + (this.data.completedLevels[2] ? 1 : 0);
+    }
+
+    getUnlockedAchievementCount() {
+      return Object.keys(this.data.achievements).length;
+    }
+  }
 
   /**
    * Normalizes an angle in radians to [-PI, PI].
@@ -2519,7 +2749,7 @@
       }
     }
 
-    render(ctx, cameraX, player, time, interpAlpha = 1) {
+    render(ctx, cameraX, player, time, interpAlpha = 1, prismReward = false) {
       const center = this.getCenter(player, interpAlpha);
       const sx = Math.round(center.x - cameraX);
       const sy = Math.round(center.y);
@@ -2533,6 +2763,20 @@
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
       ctx.translate(sx, sy);
+
+      // Cosmetic Aurora Prism Core reward shimmer earned after completing both sectors
+      if (prismReward && !this.misalignedExposeTimer) {
+        const prismPulse = 0.2 + 0.12 * Math.sin(time * 4.2);
+        ctx.strokeStyle = `rgba(110, 255, 215, ${prismPulse.toFixed(2)})`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, outerRadius + 7, time * 1.4, time * 1.4 + Math.PI * 1.35);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(155, 180, 255, ${(prismPulse * 0.85).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, outerRadius + 9, -time * 1.1, -time * 1.1 + Math.PI * 0.9);
+        ctx.stroke();
+      }
 
       const glowR = this.isAligned ? outerRadius + 13 : outerRadius + 6;
       const haloScale = glowR / 36;
@@ -4309,6 +4553,32 @@
         finalSilhouettes: document.getElementById("final-silhouettes"),
         finalExposure: document.getElementById("final-exposure"),
         finalNote: document.getElementById("final-note"),
+        finalRewardBanner: document.getElementById("final-reward-banner"),
+        menuProgSectors: document.getElementById("menu-prog-sectors"),
+        menuProgCaptures: document.getElementById("menu-prog-captures"),
+        menuProgBadges: document.getElementById("menu-prog-badges"),
+        menuRewardBadge: document.getElementById("menu-reward-badge"),
+        lvl1Record: document.getElementById("lvl1-record"),
+        lvl2Record: document.getElementById("lvl2-record"),
+        achievementsOverlay: document.getElementById("achievements-overlay"),
+        btnAchievements: document.getElementById("btn-achievements"),
+        btnAchievementsBack: document.getElementById("btn-achievements-back"),
+        achStatSectors: document.getElementById("ach-stat-sectors"),
+        achStatCaptures: document.getElementById("ach-stat-captures"),
+        achStatBest1: document.getElementById("ach-stat-best1"),
+        achStatBest2: document.getElementById("ach-stat-best2"),
+        achRewardCard: document.getElementById("ach-reward-card"),
+        achRewardStatus: document.getElementById("ach-reward-status"),
+        achRewardDesc: document.getElementById("ach-reward-desc"),
+        achievementsList: document.getElementById("achievements-list"),
+        btnResetProgress: document.getElementById("btn-reset-progress"),
+        resetConfirmBox: document.getElementById("reset-confirm-box"),
+        btnResetConfirm: document.getElementById("btn-reset-confirm"),
+        btnResetCancel: document.getElementById("btn-reset-cancel"),
+        resetStatusMsg: document.getElementById("reset-status-msg"),
+        achievementToast: document.getElementById("achievement-toast"),
+        achToastTitle: document.getElementById("ach-toast-title"),
+        achToastDesc: document.getElementById("ach-toast-desc"),
         btnStart: document.getElementById("btn-start"),
         btnLevelSelect: document.getElementById("btn-level-select"),
         btnInstructions: document.getElementById("btn-instructions"),
@@ -4353,6 +4623,7 @@
       };
 
       this.audio = new AudioSystem();
+      this.progression = new ProgressionManager();
       this.input = new InputManager(
         this.canvas,
         () => this.audio.unlock(),
@@ -4380,6 +4651,8 @@
       this.checkpointRespawnAllowed = false;
       this.checkpointRetryCount = 0;
       this.completedLevels = new Set();
+      this._achievementQueue = [];
+      this._achievementToastTimer = 0;
 
       this.state = GAME_STATES.MENU;
       this.settingsReturnState = GAME_STATES.MENU;
@@ -4406,6 +4679,7 @@
       this._handleResize();
       this._syncAudioUI();
       this._syncFullscreenUI();
+      this._syncProgressionUI();
 
       const handleViewportChange = () => this._handleResize();
       const handleOrientationChange = () => {
@@ -4670,6 +4944,12 @@
       // Main Menu & Level Select
       this.ui.btnStart.addEventListener("click", unlockAnd(() => this.showLevelIntro(1)));
       this.ui.btnLevelSelect.addEventListener("click", unlockAnd(() => this.setState(GAME_STATES.LEVEL_SELECT)));
+      if (this.ui.btnAchievements) {
+        this.ui.btnAchievements.addEventListener("click", unlockAnd(() => this.setState(GAME_STATES.ACHIEVEMENTS)));
+      }
+      if (this.ui.btnAchievementsBack) {
+        this.ui.btnAchievementsBack.addEventListener("click", unlockAnd(() => this.setState(GAME_STATES.MENU)));
+      }
       this.ui.btnLevel1.addEventListener("click", unlockAnd(() => this.showLevelIntro(1)));
       this.ui.btnLevel2.addEventListener("click", unlockAnd(() => this.showLevelIntro(2)));
       this.ui.btnLevelSelectBack.addEventListener("click", unlockAnd(() => this.setState(GAME_STATES.MENU)));
@@ -4714,6 +4994,47 @@
       this.ui.btnMenuAudio.addEventListener("click", unlockAnd(() => this._toggleMuteUI(), { debounceMs: 0 }));
       this.ui.btnMenuFullscreen.addEventListener("click", unlockAnd(() => this._toggleFullscreen()));
       this.ui.btnSettingsFullscreen.addEventListener("click", unlockAnd(() => this._toggleFullscreen()));
+
+      if (this.ui.btnResetProgress) {
+        this.ui.btnResetProgress.addEventListener("click", unlockAnd(() => {
+          if (this.ui.resetStatusMsg) this.ui.resetStatusMsg.classList.add("hidden");
+          if (this.ui.resetConfirmBox) {
+            this.ui.resetConfirmBox.classList.remove("hidden");
+            if (this.ui.btnResetCancel && typeof this.ui.btnResetCancel.focus === "function") {
+              this.ui.btnResetCancel.focus();
+            }
+          }
+        }, { debounceMs: 0, blurOnClick: false }));
+      }
+      if (this.ui.btnResetCancel) {
+        this.ui.btnResetCancel.addEventListener("click", unlockAnd(() => {
+          if (this.ui.resetConfirmBox) this.ui.resetConfirmBox.classList.add("hidden");
+          if (this.ui.btnResetProgress && typeof this.ui.btnResetProgress.focus === "function") {
+            this.ui.btnResetProgress.focus();
+          }
+        }, { debounceMs: 0, blurOnClick: false }));
+      }
+      if (this.ui.btnResetConfirm) {
+        this.ui.btnResetConfirm.addEventListener("click", unlockAnd(() => {
+          this.progression.reset();
+          this.completedLevels.clear();
+          this._achievementQueue = [];
+          this._achievementToastTimer = 0;
+          if (this.ui.achievementToast) {
+            this.ui.achievementToast.classList.add("hidden");
+            this.ui.achievementToast.setAttribute("aria-hidden", "true");
+          }
+          if (this.ui.resetConfirmBox) this.ui.resetConfirmBox.classList.add("hidden");
+          if (this.ui.resetStatusMsg) {
+            this.ui.resetStatusMsg.textContent = "All saved records & achievements cleared.";
+            this.ui.resetStatusMsg.classList.remove("hidden");
+          }
+          this._syncProgressionUI();
+          if (this.ui.btnResetProgress && typeof this.ui.btnResetProgress.focus === "function") {
+            this.ui.btnResetProgress.focus();
+          }
+        }, { debounceMs: 0, blurOnClick: false }));
+      }
 
       // Level Intro, Pause, Fail, Victory
       this.ui.btnIntroMenu.addEventListener("click", unlockAnd(() => this.returnToMenu()));
@@ -4881,7 +5202,149 @@
 
     openSettings(returnState) {
       this.settingsReturnState = returnState;
+      if (this.ui.resetConfirmBox) this.ui.resetConfirmBox.classList.add("hidden");
+      if (this.ui.resetStatusMsg) this.ui.resetStatusMsg.classList.add("hidden");
       this.setState(GAME_STATES.SETTINGS);
+    }
+
+    _syncProgressionUI() {
+      const d = this.progression.data;
+      const clearedCount = this.progression.getCompletedSectorCount();
+      const achCount = this.progression.getUnlockedAchievementCount();
+      const totalAch = ACHIEVEMENTS_CATALOG.length;
+
+      if (this.ui.menuProgSectors) {
+        this.ui.menuProgSectors.textContent = `SECTORS: ${clearedCount}/2`;
+      }
+      if (this.ui.menuProgCaptures) {
+        this.ui.menuProgCaptures.textContent = `CAPTURES: ${d.totalSilhouettesCaptured}`;
+      }
+      if (this.ui.menuProgBadges) {
+        this.ui.menuProgBadges.textContent = `BADGES: ${achCount}/${totalAch}`;
+      }
+      if (this.ui.menuRewardBadge) {
+        this.ui.menuRewardBadge.classList.toggle("hidden", !d.rewardUnlocked);
+      }
+
+      const fmtBest = (lvl) =>
+        d.bestTimes[lvl] !== null ? this._formatTime(d.bestTimes[lvl]) : "--:--.-";
+
+      if (this.ui.lvl1Record) {
+        const clears1 = d.completionsCount[1] || 0;
+        const done1 = d.completedLevels[1];
+        this.ui.lvl1Record.textContent = done1
+          ? `CLEARED • BEST ${fmtBest(1)} • ${clears1}x`
+          : `UNCOMPLETED • BEST --:--.-`;
+        this.ui.lvl1Record.classList.toggle("is-cleared", done1);
+      }
+      if (this.ui.lvl2Record) {
+        const clears2 = d.completionsCount[2] || 0;
+        const done2 = d.completedLevels[2];
+        this.ui.lvl2Record.textContent = done2
+          ? `CLEARED • BEST ${fmtBest(2)} • ${clears2}x`
+          : `UNCOMPLETED • BEST --:--.-`;
+        this.ui.lvl2Record.classList.toggle("is-cleared", done2);
+      }
+
+      if (this.ui.achStatSectors) this.ui.achStatSectors.textContent = `${clearedCount} / 2`;
+      if (this.ui.achStatCaptures) this.ui.achStatCaptures.textContent = String(d.totalSilhouettesCaptured);
+      if (this.ui.achStatBest1) this.ui.achStatBest1.textContent = fmtBest(1);
+      if (this.ui.achStatBest2) this.ui.achStatBest2.textContent = fmtBest(2);
+
+      if (this.ui.achRewardCard) {
+        this.ui.achRewardCard.classList.toggle("is-unlocked", d.rewardUnlocked);
+      }
+      if (this.ui.achRewardStatus) {
+        this.ui.achRewardStatus.textContent = d.rewardUnlocked ? "UNLOCKED" : "LOCKED";
+        this.ui.achRewardStatus.classList.toggle("badge-cyan", d.rewardUnlocked);
+      }
+      if (this.ui.achRewardDesc) {
+        this.ui.achRewardDesc.textContent = d.rewardUnlocked
+          ? "Aurora Prism Core active! Your iris emits a prismatic cosmic shimmer on every sector."
+          : "Complete both Sector 01 & Sector 02 to unlock the cosmetic Aurora Prism halo on your iris.";
+      }
+
+      if (this.ui.finalRewardBanner) {
+        this.ui.finalRewardBanner.classList.toggle("hidden", !d.rewardUnlocked);
+      }
+
+      this._renderAchievementsList();
+    }
+
+    _renderAchievementsList() {
+      const listEl = this.ui.achievementsList;
+      if (!listEl || typeof document.createElement !== "function") return;
+      listEl.textContent = "";
+      const unlocked = this.progression.data.achievements;
+
+      for (const ach of ACHIEVEMENTS_CATALOG) {
+        const isUnlocked = Boolean(unlocked[ach.id]);
+        const card = document.createElement("div");
+        card.className = isUnlocked ? "ach-card is-unlocked" : "ach-card";
+
+        const icon = document.createElement("span");
+        icon.className = "ach-icon";
+        icon.setAttribute("aria-hidden", "true");
+        icon.textContent = ach.icon;
+
+        const info = document.createElement("div");
+        info.className = "ach-info";
+
+        const title = document.createElement("span");
+        title.className = "ach-title";
+        title.textContent = isUnlocked ? `${ach.title} ✓` : ach.title;
+
+        const desc = document.createElement("span");
+        desc.className = "ach-desc";
+        desc.textContent = ach.desc;
+
+        info.appendChild(title);
+        info.appendChild(desc);
+        card.appendChild(icon);
+        card.appendChild(info);
+        listEl.appendChild(card);
+      }
+    }
+
+    _queueAchievements(list) {
+      if (!list || list.length === 0) return;
+      for (const item of list) {
+        this._achievementQueue.push(item);
+      }
+      if (this._achievementToastTimer <= 0) {
+        this._showNextAchievementToast();
+      }
+    }
+
+    _showNextAchievementToast() {
+      if (this._achievementQueue.length === 0) {
+        this._achievementToastTimer = 0;
+        if (this.ui.achievementToast) {
+          this.ui.achievementToast.classList.add("hidden");
+          this.ui.achievementToast.setAttribute("aria-hidden", "true");
+        }
+        return;
+      }
+      const next = this._achievementQueue.shift();
+      this._achievementToastTimer = 3.4;
+      if (this.ui.achToastTitle) this.ui.achToastTitle.textContent = next.title;
+      if (this.ui.achToastDesc) this.ui.achToastDesc.textContent = next.desc;
+      if (this.ui.achievementToast) {
+        this.ui.achievementToast.classList.remove("hidden");
+        this.ui.achievementToast.setAttribute("aria-hidden", "false");
+      }
+      if (this.audio) {
+        this.audio.playAlignmentLock();
+      }
+    }
+
+    _updateAchievementToast(dt) {
+      if (this._achievementToastTimer > 0) {
+        this._achievementToastTimer = Math.max(0, this._achievementToastTimer - dt);
+        if (this._achievementToastTimer === 0) {
+          this._showNextAchievementToast();
+        }
+      }
     }
 
     _setGraphicsQuality(quality) {
@@ -5074,6 +5537,9 @@
 
       this.ui.menuOverlay.classList.toggle("hidden", nextState !== GAME_STATES.MENU);
       this.ui.levelSelectOverlay.classList.toggle("hidden", nextState !== GAME_STATES.LEVEL_SELECT);
+      if (this.ui.achievementsOverlay) {
+        this.ui.achievementsOverlay.classList.toggle("hidden", nextState !== GAME_STATES.ACHIEVEMENTS);
+      }
       this.ui.instructionsOverlay.classList.toggle("hidden", nextState !== GAME_STATES.INSTRUCTIONS);
       this.ui.settingsOverlay.classList.toggle("hidden", nextState !== GAME_STATES.SETTINGS);
       this.ui.levelIntroOverlay.classList.toggle("hidden", nextState !== GAME_STATES.LEVEL_INTRO);
@@ -5098,6 +5564,9 @@
 
       this.ui.menuOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.MENU));
       this.ui.levelSelectOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.LEVEL_SELECT));
+      if (this.ui.achievementsOverlay) {
+        this.ui.achievementsOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.ACHIEVEMENTS));
+      }
       this.ui.instructionsOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.INSTRUCTIONS));
       this.ui.settingsOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.SETTINGS));
       this.ui.levelIntroOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.LEVEL_INTRO));
@@ -5175,6 +5644,7 @@
       const targetMap = {
         [GAME_STATES.MENU]: this.ui.btnStart,
         [GAME_STATES.LEVEL_SELECT]: this.ui.btnLevel1,
+        [GAME_STATES.ACHIEVEMENTS]: this.ui.btnAchievementsBack,
         [GAME_STATES.INSTRUCTIONS]: this.ui.btnInstructionsStart,
         [GAME_STATES.SETTINGS]: this.ui.sliderMasterVol,
         [GAME_STATES.LEVEL_INTRO]: this.ui.btnIntroBegin,
@@ -5401,33 +5871,49 @@
       this.completedLevels.add(this.currentLevel);
       const captured = this.silhouettes.length;
       const total = this.silhouettes.length;
-      const timeStr = this._formatTime(this.elapsedPlayTime);
-      const expStr = `${this.aperture.exposureRemaining.toFixed(1)}s`;
+      const timeSec = this.elapsedPlayTime;
+      const exposureLeft = this.aperture.exposureRemaining;
+      const timeStr = this._formatTime(timeSec);
+      const expStr = `${exposureLeft.toFixed(1)}s`;
+      const progResult = this.progression.recordLevelCompletion(
+        this.currentLevel,
+        timeSec,
+        exposureLeft,
+        this.checkpointRetryCount
+      );
+      this._syncProgressionUI();
+      this._queueAchievements(progResult.newlyUnlocked);
+      if (progResult.rewardJustUnlocked) {
+        this.showFeedback("BOTH SECTORS CLEARED // AURORA PRISM REWARD UNLOCKED!", 3.4, "checkpoint");
+      }
+
       this.transitionAlpha = 0.45;
       this._updateHud();
 
+      const bestBadge = progResult.isNewBest ? " (NEW BEST!)" : "";
+
       if (this.currentLevel === 1) {
         this.audio.playVictory(false);
-        this.ui.victoryTime.textContent = timeStr;
+        this.ui.victoryTime.textContent = `${timeStr}${bestBadge}`;
         this.ui.victorySilhouettes.textContent = `${captured} / ${total}`;
         this.ui.victoryExposure.textContent = expStr;
         if (this.ui.victoryNote) {
           this.ui.victoryNote.textContent =
             this.checkpointRetryCount === 0
-              ? "Clean sweep — zero falls! Proceed deeper into the Alpine Icefield."
+              ? `Clean sweep — zero falls! Total silhouettes captured: ${this.progression.data.totalSilhouettesCaptured}.`
               : `All silhouettes captured (${this.checkpointRetryCount} checkpoint recovery). Proceed to the Alpine Icefield.`;
         }
         this.setState(GAME_STATES.VICTORY);
       } else {
         this.audio.playVictory(true);
-        this.ui.finalTime.textContent = timeStr;
+        this.ui.finalTime.textContent = `${timeStr}${bestBadge}`;
         this.ui.finalSilhouettes.textContent = `${captured} / ${total}`;
         this.ui.finalExposure.textContent = expStr;
         if (this.ui.finalNote) {
           this.ui.finalNote.textContent =
             this.checkpointRetryCount === 0
-              ? "Clean summit clear with zero checkpoint retries — dual-ring iris mastered!"
-              : `Expedition complete with ${this.checkpointRetryCount} checkpoint recovery — every sector stabilized.`;
+              ? `Clean summit clear! Total lifetime captures: ${this.progression.data.totalSilhouettesCaptured}.`
+              : `Expedition complete with ${this.checkpointRetryCount} checkpoint recovery — total captures: ${this.progression.data.totalSilhouettesCaptured}.`;
         }
         this.setState(GAME_STATES.FINAL_VICTORY);
       }
@@ -5466,6 +5952,7 @@
       const dt = rawDt > 0 && rawDt <= 0.25 ? Math.min(CONFIG.MAX_DT, rawDt) : 0;
 
       this.update(dt);
+      this._updateAchievementToast(dt);
       this.render();
       this.input.endFrame();
 
@@ -5504,7 +5991,11 @@
         } else if (this.state === GAME_STATES.PAUSED) {
           this.setState(GAME_STATES.PLAYING);
           return;
-        } else if (this.state === GAME_STATES.INSTRUCTIONS || this.state === GAME_STATES.LEVEL_SELECT) {
+        } else if (
+          this.state === GAME_STATES.INSTRUCTIONS ||
+          this.state === GAME_STATES.LEVEL_SELECT ||
+          this.state === GAME_STATES.ACHIEVEMENTS
+        ) {
           this.setState(GAME_STATES.MENU);
           return;
         } else if (this.state === GAME_STATES.SETTINGS) {
@@ -5631,6 +6122,9 @@
             if (justCaptured) {
               this.aperture.closeShutter(true);
               this.audio.playCapture();
+              const unlockedAch = this.progression.recordSilhouetteCapture();
+              this._syncProgressionUI();
+              this._queueAchievements(unlockedAch);
               // Sync checkpoint progress if captured alongside the active checkpoint ledge
               if (this.activeCheckpoint && s.x <= this.activeCheckpoint.spawnX + 64) {
                 this.activeCheckpoint.capturedIds.add(s.id);
@@ -5941,7 +6435,14 @@
       if (showEntities) {
         this.shadow.render(ctx, camX, this.ambientTime, alpha);
         this.player.render(ctx, camX, this.ambientTime, alpha);
-        this.aperture.render(ctx, camX, this.player, this.ambientTime, alpha);
+        this.aperture.render(
+          ctx,
+          camX,
+          this.player,
+          this.ambientTime,
+          alpha,
+          this.progression.data.rewardUnlocked
+        );
       }
 
       this.particles.renderWorldParticles(ctx, camX, this.ambientTime);
