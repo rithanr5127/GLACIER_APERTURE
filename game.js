@@ -1009,6 +1009,8 @@
     }
 
     update(dt, solidPlatforms, particles) {
+      if (this.dead) return;
+      const prevY = this.y;
       this.vy += CONFIG.ICE_HAZARD_GRAVITY * dt;
       this.x += this.vx * dt;
       this.y += this.vy * dt;
@@ -1020,12 +1022,10 @@
 
       for (const plat of solidPlatforms) {
         if (!plat.isSolid()) continue;
-        if (
-          this.x < plat.x + plat.width &&
-          this.x + this.width > plat.x &&
-          this.y < plat.y + plat.height &&
-          this.y + this.height > plat.y
-        ) {
+        const overlapsX = this.x < plat.x + plat.width && this.x + this.width > plat.x;
+        const sweptDown = prevY + this.height <= plat.y + 4 && this.y + this.height >= plat.y;
+        const overlapsBox = this.y < plat.y + plat.height && this.y + this.height > plat.y;
+        if (overlapsX && (sweptDown || overlapsBox)) {
           this.dead = true;
           particles.spawnSnowBurst(
             this.x + this.width * 0.5,
@@ -1041,6 +1041,7 @@
     }
 
     overlapsPlayer(player) {
+      if (this.dead) return false;
       const pad = 2;
       return (
         player.x + pad < this.x + this.width &&
@@ -1096,7 +1097,7 @@
     }
 
     isSolid() {
-      return this.kind === "platform" && this.state !== "COLLAPSED";
+      return this.active && this.kind === "platform" && this.state !== "COLLAPSED";
     }
 
     notifyPlayerStanding() {
@@ -1106,7 +1107,17 @@
       }
     }
 
-    update(dt, time, hazards, particles) {
+    _overlapsPlayerArea(player) {
+      if (!player) return false;
+      return (
+        player.x < this.x + this.width + 2 &&
+        player.x + player.width > this.x - 2 &&
+        player.y < this.y + this.height + 2 &&
+        player.y + player.height > this.y - 2
+      );
+    }
+
+    update(dt, time, hazards, particles, player = null) {
       this.deltaX = 0;
       if (!this.active) return;
 
@@ -1159,6 +1170,11 @@
         this.shakeOffset = 0;
         this.stateTimer -= dt;
         if (this.stateTimer <= 0) {
+          // Delay platform reform briefly if player currently occupies the reform volume
+          if (this.kind === "platform" && this._overlapsPlayerArea(player)) {
+            this.stateTimer = 0.12;
+            return;
+          }
           this.state = "MOVING";
           this.stateTimer = this.cycleDuration;
           particles.spawnSnowBurst(
@@ -2118,6 +2134,9 @@
       this.prevX = this.x;
       this.prevY = this.y;
 
+      const xBefore = this.x;
+      const yBefore = this.y;
+
       if (this.onGround && this.standingPlatform && this.standingPlatform.isSolid()) {
         this.x += this.standingPlatform.deltaX || 0;
       }
@@ -2197,27 +2216,25 @@
       this.vy = Math.min(CONFIG.MAX_FALL_SPEED, this.vy + CONFIG.GRAVITY * gravityMult * dt);
 
       this.x += this.vx * dt;
-      if (this.x < 8) {
-        this.x = 8;
-        this.vx = 0;
-      } else if (this.x + this.width > this.worldWidth - 8) {
-        this.x = this.worldWidth - 8 - this.width;
-        this.vx = 0;
-      }
+      this._clampToWorldBounds();
 
+      const netDx = this.x - xBefore;
       for (const plat of solidPlatforms) {
         if (!plat.isSolid()) continue;
         if (this._overlaps(plat)) {
-          if (this.vx > 0) {
+          if (netDx > 0) {
             this.x = plat.x - this.width;
-          } else if (this.vx < 0) {
+            this.vx = 0;
+          } else if (netDx < 0) {
             this.x = plat.x + plat.width;
+            this.vx = 0;
           } else if (plat.deltaX > 0) {
             this.x = plat.x + plat.width;
+            this.vx = 0;
           } else if (plat.deltaX < 0) {
             this.x = plat.x - this.width;
+            this.vx = 0;
           }
-          this.vx = 0;
         }
       }
 
@@ -2227,21 +2244,51 @@
 
       for (const plat of solidPlatforms) {
         if (!plat.isSolid()) continue;
-        if (this._overlaps(plat)) {
-          if (this.vy > 0) {
-            this.y = plat.y - this.height;
-            this.vy = 0;
-            this.onGround = true;
-            this.standingPlatform = plat;
-            if (typeof plat.notifyPlayerStanding === "function") {
-              plat.notifyPlayerStanding();
+        const overlapsX = this.x < plat.x + plat.width && this.x + this.width > plat.x;
+        if (!overlapsX) continue;
+
+        const sweptDown =
+          this.vy >= 0 &&
+          yBefore + this.height <= plat.y + 6 &&
+          this.y + this.height >= plat.y;
+        const overlapsBox = this.y < plat.y + plat.height && this.y + this.height > plat.y;
+
+        if (sweptDown) {
+          this.y = plat.y - this.height;
+          this.vy = 0;
+          this.onGround = true;
+          this.standingPlatform = plat;
+          if (typeof plat.notifyPlayerStanding === "function") {
+            plat.notifyPlayerStanding();
+          }
+        } else if (overlapsBox) {
+          if (this.vy < 0 && yBefore >= plat.y + plat.height - 6) {
+            // Corner forgiveness when clipping <= 3px on upward jump past bridge/ledge corners
+            const penLeft = this.x + this.width - plat.x;
+            const penRight = plat.x + plat.width - this.x;
+            if (penLeft > 0 && penLeft <= 3) {
+              this.x = plat.x - this.width;
+            } else if (penRight > 0 && penRight <= 3) {
+              this.x = plat.x + plat.width;
+            } else {
+              this.y = plat.y + plat.height;
+              this.vy = 0;
             }
-          } else if (this.vy < 0) {
-            this.y = plat.y + plat.height;
-            this.vy = 0;
+          } else {
+            // Side-grazing wall: push horizontally only if horizontal overlap is shallower than vertical
+            const minX = Math.min(this.x + this.width - plat.x, plat.x + plat.width - this.x);
+            const minY = Math.min(this.y + this.height - plat.y, plat.y + plat.height - this.y);
+            if (minX < minY) {
+              this._pushOutHorizontally(plat);
+              this.vx = 0;
+            }
           }
         }
       }
+
+      // Final anti-trap depenetration safety pass
+      this._resolveRemainingOverlap(solidPlatforms);
+      this._clampToWorldBounds();
 
       if (!wasOnGround && this.onGround && this.airTime >= 0.045) {
         this.landSquashTimer = 0.1;
@@ -2249,7 +2296,7 @@
         if (this.audio) this.audio.playLand();
       }
 
-      if (this.y > CONFIG.WORLD_HEIGHT + 36) {
+      if (!this.onGround && this.y >= CONFIG.WORLD_HEIGHT + 4) {
         this.fellInCrevasse = true;
       }
 
@@ -2265,6 +2312,53 @@
 
       this.landSquashTimer = Math.max(0, this.landSquashTimer - dt);
       this._updateAnimation(dt);
+    }
+
+    _clampToWorldBounds() {
+      if (this.x < 8) {
+        this.x = 8;
+        if (this.vx < 0) this.vx = 0;
+      } else if (this.x + this.width > this.worldWidth - 8) {
+        this.x = this.worldWidth - 8 - this.width;
+        if (this.vx > 0) this.vx = 0;
+      }
+    }
+
+    _pushOutHorizontally(plat) {
+      const penLeft = this.x + this.width - plat.x;
+      const penRight = plat.x + plat.width - this.x;
+      if (penLeft <= penRight) {
+        this.x = plat.x - this.width;
+      } else {
+        this.x = plat.x + plat.width;
+      }
+    }
+
+    _resolveRemainingOverlap(solidPlatforms) {
+      for (const plat of solidPlatforms) {
+        if (!plat.isSolid() || !this._overlaps(plat)) continue;
+        const penLeft = this.x + this.width - plat.x;
+        const penRight = plat.x + plat.width - this.x;
+        const penTop = this.y + this.height - plat.y;
+        const penBottom = plat.y + plat.height - this.y;
+        const minX = Math.min(penLeft, penRight);
+        const minY = Math.min(penTop, penBottom);
+
+        if (minY <= minX) {
+          if (penTop <= penBottom) {
+            this.y = plat.y - this.height;
+            if (this.vy > 0) this.vy = 0;
+            this.onGround = true;
+            this.standingPlatform = plat;
+          } else {
+            this.y = plat.y + plat.height;
+            if (this.vy < 0) this.vy = 0;
+          }
+        } else {
+          this._pushOutHorizontally(plat);
+          this.vx = 0;
+        }
+      }
     }
 
     _overlaps(rect) {
@@ -3157,7 +3251,7 @@
           this.elapsedPlayTime += stepDt;
 
           for (const cornice of this.cornices) {
-            cornice.update(stepDt, this.ambientTime, this.hazards, this.particles);
+            cornice.update(stepDt, this.ambientTime, this.hazards, this.particles, this.player);
           }
 
           for (let i = this.hazards.length - 1; i >= 0; i--) {
