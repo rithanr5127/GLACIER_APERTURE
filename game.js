@@ -2766,17 +2766,22 @@
       this.lastExposeDt = 0;
       this.isAligned = false;
       this.alignmentQuality = 0;
+      this.sharpness = 0;
       this.angleDiff = 0;
       this.hasActiveTarget = false;
       this.hasTargetInRange = false;
       this.activeTargetId = null;
       this.activeTargetPos = null;
+      this.activeTargetDist = Infinity;
       this.aimMode = "keyboard";
       this.rotHoldTime = 0;
       this._tickAngleAccum = 0;
       this.lockFlashTimer = 0;
       this.lockHoldTime = 0;
       this.misalignedExposeTimer = 0;
+      this.diagnosticCue = "";
+      this.pendingDiagnostic = null;
+      this._diagCooldown = 0;
       this.locked = false;
     }
 
@@ -2823,11 +2828,13 @@
         this.hasActiveTarget = true;
         this.activeTargetId = targetSilhouette.id;
         this.activeTargetPos = targetSilhouette.getCenter();
+        this.activeTargetDist = Math.hypot(center.x - this.activeTargetPos.x, center.y - this.activeTargetPos.y);
         this.hasTargetInRange = targetSilhouette.isPlayerInRange(player);
       } else {
         this.hasActiveTarget = false;
         this.activeTargetId = null;
         this.activeTargetPos = null;
+        this.activeTargetDist = Infinity;
         this.hasTargetInRange = false;
       }
 
@@ -2913,6 +2920,12 @@
       this.alignmentQuality = this.isAligned
         ? Math.max(0, Math.min(1, 1 - Math.abs(this.angleDiff) / Math.max(0.001, this.alignTolerance)))
         : 0;
+      const distRatio = this.hasTargetInRange
+        ? Math.max(0, Math.min(1, 1 - this.activeTargetDist / CONFIG.SILHOUETTE_RANGE))
+        : 0;
+      this.sharpness = this.isAligned
+        ? Math.max(0.55, Math.min(1, this.alignmentQuality * 0.78 + distRatio * 0.22))
+        : 0;
 
       if (!wasAligned && this.isAligned) {
         this.lockFlashTimer = 0.38;
@@ -2925,10 +2938,31 @@
         this.lockHoldTime = 0;
       }
       this.lockFlashTimer = Math.max(0, this.lockFlashTimer - dt);
+      this._diagCooldown = Math.max(0, this._diagCooldown - dt);
 
-      if (this.lightActive && this.hasActiveTarget && !this.isAligned) {
+      if (!this.hasActiveTarget) {
+        this.diagnosticCue = "";
+      } else if (!this.hasTargetInRange) {
+        this.diagnosticCue = "MOVE CLOSER TO PRISM";
+      } else if (!this.isAligned) {
+        const turnDir = -Math.sign(this.angleDiff);
+        this.diagnosticCue = turnDir < 0 ? "ROTATE ↺ TOWARD SKYLINE" : "ROTATE ↻ TOWARD SKYLINE";
+      } else {
+        this.diagnosticCue = "SHARP LOCK — READY";
+      }
+
+      if (this.lightActive && this.hasActiveTarget && (!this.isAligned || !this.hasTargetInRange)) {
         this.misalignedExposeTimer = Math.min(0.45, this.misalignedExposeTimer + dt * 2.6);
         if (this.audio) this.audio.playMisalignedExpose();
+        if (this._diagCooldown <= 0 && this.misalignedExposeTimer >= 0.18) {
+          this._diagCooldown = 1.35;
+          if (!this.hasTargetInRange) {
+            this.pendingDiagnostic = "TOO FAR // STEP INSIDE PRISM RANGE";
+          } else {
+            const turnWord = -Math.sign(this.angleDiff) < 0 ? "COUNTER-CLOCKWISE ↺" : "CLOCKWISE ↻";
+            this.pendingDiagnostic = `OFF-AXIS // ROTATE ${turnWord} TO LOCK`;
+          }
+        }
       } else {
         this.misalignedExposeTimer = Math.max(0, this.misalignedExposeTimer - dt * 2.4);
       }
@@ -3136,7 +3170,7 @@
         ctx.stroke();
       }
 
-      // Inner optical lens glow ring & mechanical reticle core
+      // Inner optical lens glow ring, rotating reflection glint & mechanical reticle core
       const corePulse = 0.72 + 0.28 * Math.sin(time * 6);
       ctx.strokeStyle = this.isAligned
         ? "rgba(140, 255, 220, 0.78)"
@@ -3147,6 +3181,13 @@
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.arc(0, 0, Math.max(2.5, innerRadius - 1), 0, TWO_PI);
+      ctx.stroke();
+
+      // Optical glass refraction arc rotating with aperture
+      ctx.strokeStyle = "rgba(225, 252, 255, 0.42)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(2, innerRadius - 2.5), this.angle - 0.6, this.angle + 0.35);
       ctx.stroke();
       ctx.globalAlpha = 1;
 
@@ -3336,7 +3377,8 @@
 
       if (receiving) {
         const exposeDt = aperture.lastExposeDt > 0 ? aperture.lastExposeDt : dt;
-        this.captureElapsed = Math.min(this.captureDuration, this.captureElapsed + exposeDt);
+        const focusMult = 0.86 + 0.28 * (aperture.alignmentQuality || 0);
+        this.captureElapsed = Math.min(this.captureDuration, this.captureElapsed + exposeDt * focusMult);
         this.captureProgress = Math.min(1, this.captureElapsed / this.captureDuration);
 
         if (Math.random() < 0.45) {
@@ -3599,6 +3641,16 @@
           );
           ctx.stroke();
         }
+      } else if (!this.captured && aperture && aperture.activeTargetId === this.id) {
+        // Subtle dotted focal-range boundary around active target when approaching
+        ctx.save();
+        ctx.strokeStyle = "rgba(110, 224, 255, 0.2)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.arc(sx, centerY, CONFIG.SILHOUETTE_RANGE, -Math.PI * 0.85, -Math.PI * 0.15);
+        ctx.stroke();
+        ctx.restore();
       }
 
       if (this.captureFlashTimer > 0) {
@@ -4471,12 +4523,12 @@
           }
         } else if (overlapsBox) {
           if (this.vy < 0 && yBefore >= plat.y + plat.height - 6) {
-            // Corner forgiveness when clipping <= 3px on upward jump past bridge/ledge corners
+            // Corner forgiveness when clipping <= 4px on upward jump past bridge/ledge corners
             const penLeft = this.x + this.width - plat.x;
             const penRight = plat.x + plat.width - this.x;
-            if (penLeft > 0 && penLeft <= 3) {
+            if (penLeft > 0 && penLeft <= 4) {
               this.x = plat.x - this.width;
-            } else if (penRight > 0 && penRight <= 3) {
+            } else if (penRight > 0 && penRight <= 4) {
               this.x = plat.x + plat.width;
             } else {
               this.y = plat.y + plat.height;
@@ -4501,7 +4553,8 @@
       if (!wasOnGround && this.onGround && this.airTime >= 0.045) {
         this.landSquashTimer = 0.14;
         this.jumpStretchTimer = 0;
-        particles.spawnSnowBurst(this.x + this.width * 0.5, this.y + this.height, 7, 70, -45);
+        const burstCount = Math.min(12, 6 + Math.round(this.airTime * 10));
+        particles.spawnSnowBurst(this.x + this.width * 0.5, this.y + this.height, burstCount, 75, -48);
         if (this.audio) this.audio.playLand();
       }
 
@@ -5064,6 +5117,7 @@
       this._boundLoop = (ts) => this._loop(ts);
 
       this._bindUIEvents();
+      this._loadSavedSettings();
       this._handleResize();
       this._syncAudioUI();
       this._syncFullscreenUI();
@@ -5360,22 +5414,25 @@
         const pct = Number(this.ui.sliderMasterVol.value);
         this.ui.valMasterVol.textContent = `${pct}%`;
         this.audio.setMasterVolume(pct / 100);
+        this._saveSettings();
       });
       this._listen(this.ui.sliderSfxVol, "input", () => {
         this.audio.unlock();
         const pct = Number(this.ui.sliderSfxVol.value);
         this.ui.valSfxVol.textContent = `${pct}%`;
         this.audio.setSfxVolume(pct / 100);
+        this._saveSettings();
       });
       this._listen(this.ui.sliderMusicVol, "input", () => {
         this.audio.unlock();
         const pct = Number(this.ui.sliderMusicVol.value);
         this.ui.valMusicVol.textContent = `${pct}%`;
         this.audio.setMusicVolume(pct / 100);
+        this._saveSettings();
       });
 
-      this._listen(this.ui.btnQualityHigh, "click", unlockAnd(() => this._setGraphicsQuality("high"), { debounceMs: 0 }));
-      this._listen(this.ui.btnQualityBalanced, "click", unlockAnd(() => this._setGraphicsQuality("balanced"), { debounceMs: 0 }));
+      this._listen(this.ui.btnQualityHigh, "click", unlockAnd(() => this._setGraphicsQuality("high", true), { debounceMs: 0 }));
+      this._listen(this.ui.btnQualityBalanced, "click", unlockAnd(() => this._setGraphicsQuality("balanced", true), { debounceMs: 0 }));
 
       // Audio & Fullscreen quick toggles
       this._listen(this.ui.btnHudAudio, "click", unlockAnd(() => {
@@ -5738,10 +5795,74 @@
       }
     }
 
-    _setGraphicsQuality(quality) {
+    _loadSavedSettings() {
+      const ls = this.progression && typeof this.progression._getStorage === "function"
+        ? this.progression._getStorage()
+        : null;
+      if (!ls) return;
+      try {
+        const raw = ls.getItem("glacier_aperture_settings_v1");
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") return;
+
+        const clampPct = (v, fallback) => {
+          const n = Number(v);
+          return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : fallback;
+        };
+
+        const mPct = clampPct(parsed.masterVol, 100);
+        const sPct = clampPct(parsed.sfxVol, 100);
+        const aPct = clampPct(parsed.musicVol, 100);
+        if (this.ui.sliderMasterVol) this.ui.sliderMasterVol.value = String(mPct);
+        if (this.ui.valMasterVol) this.ui.valMasterVol.textContent = `${mPct}%`;
+        this.audio.setMasterVolume(mPct / 100);
+
+        if (this.ui.sliderSfxVol) this.ui.sliderSfxVol.value = String(sPct);
+        if (this.ui.valSfxVol) this.ui.valSfxVol.textContent = `${sPct}%`;
+        this.audio.setSfxVolume(sPct / 100);
+
+        if (this.ui.sliderMusicVol) this.ui.sliderMusicVol.value = String(aPct);
+        if (this.ui.valMusicVol) this.ui.valMusicVol.textContent = `${aPct}%`;
+        this.audio.setMusicVolume(aPct / 100);
+
+        if (parsed.graphicsQuality === "balanced" || parsed.graphicsQuality === "high") {
+          this._setGraphicsQuality(parsed.graphicsQuality, false);
+        }
+        if (typeof parsed.muted === "boolean" && parsed.muted !== this.audio.muted) {
+          this.audio.toggleMute();
+        }
+      } catch (_err) {
+        // Ignore malformed or restricted settings storage
+      }
+    }
+
+    _saveSettings() {
+      const ls = this.progression && typeof this.progression._getStorage === "function"
+        ? this.progression._getStorage()
+        : null;
+      if (!ls) return;
+      try {
+        const payload = {
+          masterVol: this.ui.sliderMasterVol ? Number(this.ui.sliderMasterVol.value) : 100,
+          sfxVol: this.ui.sliderSfxVol ? Number(this.ui.sliderSfxVol.value) : 100,
+          musicVol: this.ui.sliderMusicVol ? Number(this.ui.sliderMusicVol.value) : 100,
+          graphicsQuality: this.graphicsQuality,
+          muted: Boolean(this.audio.muted),
+        };
+        ls.setItem("glacier_aperture_settings_v1", JSON.stringify(payload));
+      } catch (_err) {
+        // Ignore storage quota errors cleanly
+      }
+    }
+
+    _setGraphicsQuality(quality, persist = true) {
       this.graphicsQuality = quality === "balanced" ? "balanced" : "high";
       this.ui.btnQualityHigh.classList.toggle("active", this.graphicsQuality === "high");
       this.ui.btnQualityBalanced.classList.toggle("active", this.graphicsQuality === "balanced");
+      if (persist) {
+        this._saveSettings();
+      }
     }
 
     _toggleFullscreen() {
@@ -5783,6 +5904,7 @@
     _toggleMuteUI() {
       this.audio.toggleMute();
       this._syncAudioUI();
+      this._saveSettings();
     }
 
     _syncAudioUI() {
@@ -6498,6 +6620,10 @@
 
           const activeTarget = this._getNearestUncapturedSilhouette();
           this.aperture.update(stepDt, this.input, this.player, this.camera.x, activeTarget, this.camera.y);
+          if (this.aperture.pendingDiagnostic) {
+            this.showFeedback(this.aperture.pendingDiagnostic, 1.5);
+            this.aperture.pendingDiagnostic = null;
+          }
 
           for (const cp of this.checkpoints) {
             cp.update(stepDt);
@@ -6685,18 +6811,18 @@
         this.ui.hudAlignment.classList.remove("status-warning");
         if (this.ui.hudAlignmentPill) this.ui.hudAlignmentPill.classList.add("is-aligned");
       } else if (this.aperture.isAligned) {
-        this._setHudText(
-          "alignment",
-          this.ui.hudAlignment,
-          `LOCKED (±${this.levelConfig.alignToleranceDeg}°)`
-        );
+        const sharpPct = Math.round((this.aperture.sharpness || 0.85) * 100);
+        const label = this.aperture.hasTargetInRange
+          ? `SHARP ${sharpPct}% (±${this.levelConfig.alignToleranceDeg}°)`
+          : `LOCKED (±${this.levelConfig.alignToleranceDeg}°)`;
+        this._setHudText("alignment", this.ui.hudAlignment, label);
         this.ui.hudAlignment.classList.add("status-aligned");
         this.ui.hudAlignment.classList.remove("status-warning");
         if (this.ui.hudAlignmentPill) this.ui.hudAlignmentPill.classList.add("is-aligned");
       } else {
         const deg = Math.round((this.aperture.angleDiff * 180) / Math.PI);
         const sign = deg > 0 ? "+" : "";
-        const turnCue = deg > 0 ? "←" : "→";
+        const turnCue = deg > 0 ? "↺" : "↻";
         const nearBand = Math.abs(deg) <= this.levelConfig.alignToleranceDeg * 2.2;
         const prefix = this.aperture.lightActive
           ? "MISALIGNED"

@@ -760,6 +760,7 @@ body {
 }
 
 .panel {
+  position: relative;
   width: min(100%, 500px);
   max-height: 100%;
   overflow-y: auto;
@@ -768,15 +769,30 @@ body {
   -webkit-overflow-scrolling: touch;
   padding: clamp(14px, 2.4vw, 28px);
   border-radius: 14px;
-  background: linear-gradient(165deg, rgba(11, 29, 48, 0.84) 0%, rgba(7, 17, 31, 0.88) 100%);
-  border: 1px solid var(--border-subtle);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(72, 185, 235, 0.09) 0%, transparent 55%),
+    linear-gradient(168deg, rgba(11, 29, 48, 0.9) 0%, rgba(7, 17, 31, 0.94) 100%);
+  border: 1px solid rgba(142, 223, 255, 0.24);
   box-shadow:
-    0 24px 60px rgba(2, 6, 14, 0.72),
-    0 0 36px rgba(54, 217, 245, 0.1),
-    inset 0 1px 0 rgba(244, 250, 255, 0.14);
-  backdrop-filter: blur(12px);
+    0 24px 64px rgba(2, 6, 14, 0.78),
+    0 0 28px rgba(54, 217, 245, 0.08),
+    inset 0 1px 0 rgba(244, 250, 255, 0.16),
+    inset 0 -1px 0 rgba(54, 217, 245, 0.08);
+  backdrop-filter: blur(14px);
   text-align: center;
   animation: panelReveal 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.brand-crest-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 6px;
+}
+
+.brand-crest {
+  width: 44px;
+  height: 44px;
+  filter: drop-shadow(0 0 10px rgba(54, 217, 245, 0.22));
 }
 
 .menu-panel {
@@ -1010,12 +1026,13 @@ body {
   gap: 8px;
   padding: 16px;
   border-radius: 11px;
-  background: rgba(7, 17, 31, 0.76);
-  border: 1px solid var(--border-subtle);
+  background: linear-gradient(170deg, rgba(12, 31, 52, 0.78) 0%, rgba(7, 17, 31, 0.86) 100%);
+  border: 1px solid rgba(142, 223, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(244, 250, 255, 0.08);
   color: var(--white);
   cursor: pointer;
   text-align: left;
-  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
 }
 
 .level-card:hover,
