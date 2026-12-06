@@ -352,10 +352,16 @@
       this.touch = {
         left: false,
         right: false,
+        jump: false,
         rotCcw: false,
         rotCw: false,
         expose: false,
       };
+      this._touchHorizStack = [];
+      this._touchRotStack = [];
+      this._lastTouchAt = -10000;
+      this.touchDetected =
+        typeof navigator !== "undefined" && Number(navigator.maxTouchPoints) > 0;
 
       this._bindEvents();
     }
@@ -409,8 +415,13 @@
 
     setTouchControl(action, isPressed) {
       if (this.onUserGesture) this.onUserGesture();
+      this._lastTouchAt = performance.now();
+      this.touchDetected = true;
+      const active = Boolean(isPressed);
+
       if (action === "jump") {
-        if (isPressed) {
+        this.touch.jump = active;
+        if (active) {
           if (!this.keysDown.has("Space")) {
             this.keysPressed.add("Space");
           }
@@ -422,17 +433,47 @@
         }
         return;
       }
+
       if (Object.prototype.hasOwnProperty.call(this.touch, action)) {
-        this.touch[action] = Boolean(isPressed);
+        this.touch[action] = active;
+        if (action === "left" || action === "right") {
+          this._touchHorizStack = this._touchHorizStack.filter((d) => d !== action);
+          if (active) this._touchHorizStack.push(action);
+        } else if (action === "rotCcw" || action === "rotCw") {
+          this._touchRotStack = this._touchRotStack.filter((d) => d !== action);
+          if (active) this._touchRotStack.push(action);
+          if (active) {
+            // Prevent emulated mouse hover/click from overriding touch Q/E iris rotation
+            this.mouse.isDown = false;
+            this.mouse.movedThisFrame = false;
+          }
+        } else if (action === "expose" && active) {
+          this.mouse.movedThisFrame = false;
+        }
       }
     }
 
     clearTouchControls() {
       this.touch.left = false;
       this.touch.right = false;
+      if (this.touch.jump) {
+        this.touch.jump = false;
+        if (this.keysDown.delete("Space")) {
+          this.keysReleased.add("Space");
+        }
+      }
       this.touch.rotCcw = false;
       this.touch.rotCw = false;
       this.touch.expose = false;
+      this._touchHorizStack = [];
+      this._touchRotStack = [];
+    }
+
+    _isEmulatedTouchMouseEvent(event) {
+      if (event && event.sourceCapabilities && event.sourceCapabilities.firesTouchEvents) {
+        return true;
+      }
+      return performance.now() - this._lastTouchAt < 700;
     }
 
     clearPressed() {
@@ -554,6 +595,7 @@
       });
 
       window.addEventListener("mousemove", (event) => {
+        if (this._isEmulatedTouchMouseEvent(event)) return;
         const rect = this.canvas.getBoundingClientRect();
         if (rect.width <= 0 || rect.height <= 0) return;
 
@@ -592,6 +634,7 @@
       });
 
       this.canvas.addEventListener("mousedown", (event) => {
+        if (this._isEmulatedTouchMouseEvent(event)) return;
         if (this.onUserGesture) this.onUserGesture();
         if (event.button !== 0) return;
         this._updateMousePosition(event);
@@ -602,10 +645,35 @@
       });
 
       window.addEventListener("mouseup", (event) => {
+        if (this._isEmulatedTouchMouseEvent(event)) return;
         if (event.button === 0) {
           this.mouse.isDown = false;
         }
       });
+
+      this.canvas.addEventListener(
+        "touchstart",
+        (event) => {
+          this._lastTouchAt = performance.now();
+          this.touchDetected = true;
+          this.mouse.inCanvas = false;
+          this.mouse.isDown = false;
+          if (this.isGameplayActive()) {
+            event.preventDefault();
+          }
+        },
+        { passive: false }
+      );
+
+      this.canvas.addEventListener(
+        "touchmove",
+        (event) => {
+          if (this.isGameplayActive()) {
+            event.preventDefault();
+          }
+        },
+        { passive: false }
+      );
     }
 
     _updateMousePosition(event, cachedRect = null) {
@@ -661,6 +729,9 @@
     }
 
     getHorizontalAxis() {
+      if (this._touchHorizStack.length > 0) {
+        return this._touchHorizStack[this._touchHorizStack.length - 1] === "right" ? 1 : -1;
+      }
       if (this.touch.left !== this.touch.right) {
         return this.touch.right ? 1 : -1;
       }
@@ -673,6 +744,9 @@
     }
 
     getApertureAxis() {
+      if (this._touchRotStack.length > 0) {
+        return this._touchRotStack[this._touchRotStack.length - 1] === "cw" ? 1 : -1;
+      }
       if (this.touch.rotCcw !== this.touch.rotCw) {
         return this.touch.rotCw ? 1 : -1;
       }
@@ -3778,24 +3852,113 @@
       this.ui.btnFinalReplayL2.addEventListener("click", unlockAnd(() => this.showLevelIntro(2)));
       this.ui.btnFinalMenu.addEventListener("click", unlockAnd(() => this.returnToMenu()));
 
-      // Touch controls binding (pointer + touch safe)
+      // Multi-touch pointer controls binding (tracks per-pointerId to avoid stuck buttons or mouse ghosts)
+      const activeTouchPointers = new Map();
+      const touchButtons = {
+        left: this.ui.touchLeft,
+        right: this.ui.touchRight,
+        jump: this.ui.touchJump,
+        rotCcw: this.ui.touchRotCcw,
+        rotCw: this.ui.touchRotCw,
+        expose: this.ui.touchExpose,
+      };
+      this._touchButtons = touchButtons;
+
+      const recomputeTouchAction = (action) => {
+        let held = false;
+        for (const a of activeTouchPointers.values()) {
+          if (a === action) {
+            held = true;
+            break;
+          }
+        }
+        const btn = touchButtons[action];
+        if (btn) btn.classList.toggle("is-active", held);
+        this.input.setTouchControl(action, held);
+      };
+
+      const releasePointer = (pointerId) => {
+        if (!activeTouchPointers.has(pointerId)) return;
+        const action = activeTouchPointers.get(pointerId);
+        activeTouchPointers.delete(pointerId);
+        recomputeTouchAction(action);
+      };
+
+      const clearAllTouchPointers = () => {
+        if (activeTouchPointers.size === 0) return;
+        activeTouchPointers.clear();
+        for (const [action, btn] of Object.entries(touchButtons)) {
+          if (btn) btn.classList.remove("is-active");
+          this.input.setTouchControl(action, false);
+        }
+      };
+
+      if (this.input.touchDetected && this.ui.gameShell) {
+        this.ui.gameShell.classList.add("touch-enabled");
+      }
+
+      const revealTouchUI = () => {
+        if (this.ui.gameShell && !this.ui.gameShell.classList.contains("touch-enabled")) {
+          this.ui.gameShell.classList.add("touch-enabled");
+        }
+      };
+
+      if (this.ui.touchControls) {
+        const stopTouchGesture = (ev) => {
+          ev.preventDefault();
+          revealTouchUI();
+        };
+        this.ui.touchControls.addEventListener("touchstart", stopTouchGesture, { passive: false });
+        this.ui.touchControls.addEventListener("touchmove", stopTouchGesture, { passive: false });
+        this.ui.touchControls.addEventListener("contextmenu", (ev) => ev.preventDefault());
+      }
+
       const bindTouchHold = (el, action) => {
         if (!el) return;
-        const press = (ev) => {
+        el.addEventListener("pointerdown", (ev) => {
           ev.preventDefault();
-          el.classList.add("is-active");
-          this.input.setTouchControl(action, true);
+          ev.stopPropagation();
+          if (ev.pointerType === "touch" || ev.pointerType === "pen") {
+            revealTouchUI();
+          }
+          const pid = ev.pointerId !== undefined ? ev.pointerId : "primary";
+          activeTouchPointers.set(pid, action);
+          if (typeof el.setPointerCapture === "function" && ev.pointerId !== undefined) {
+            try {
+              el.setPointerCapture(ev.pointerId);
+            } catch (_err) {
+              // Ignore synthetic pointer events without active capture
+            }
+          }
+          recomputeTouchAction(action);
+        });
+
+        const endPointer = (ev) => {
+          if (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+          }
+          const pid = ev && ev.pointerId !== undefined ? ev.pointerId : "primary";
+          releasePointer(pid);
         };
-        const release = (ev) => {
-          if (ev) ev.preventDefault();
-          el.classList.remove("is-active");
-          this.input.setTouchControl(action, false);
-        };
-        el.addEventListener("pointerdown", press);
-        el.addEventListener("pointerup", release);
-        el.addEventListener("pointercancel", release);
-        el.addEventListener("pointerleave", release);
+
+        el.addEventListener("pointerup", endPointer);
+        el.addEventListener("pointercancel", endPointer);
+        el.addEventListener("lostpointercapture", endPointer);
       };
+
+      window.addEventListener("pointerup", (ev) => {
+        if (ev && ev.pointerId !== undefined) releasePointer(ev.pointerId);
+      });
+      window.addEventListener("pointercancel", (ev) => {
+        if (ev && ev.pointerId !== undefined) releasePointer(ev.pointerId);
+        else clearAllTouchPointers();
+      });
+      window.addEventListener("blur", clearAllTouchPointers);
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) clearAllTouchPointers();
+      });
+      this._clearAllTouchPointers = clearAllTouchPointers;
 
       bindTouchHold(this.ui.touchLeft, "left");
       bindTouchHold(this.ui.touchRight, "right");
@@ -3980,6 +4143,9 @@
       this.ui.finalVictoryOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.FINAL_VICTORY));
 
       if (nextState !== GAME_STATES.PLAYING) {
+        if (typeof this._clearAllTouchPointers === "function") {
+          this._clearAllTouchPointers();
+        }
         this.input.clearAll();
         for (const btn of [
           this.ui.touchLeft,
