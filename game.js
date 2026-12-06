@@ -325,15 +325,18 @@
   }
 
   /**
-   * Tracks keyboard and mouse input with per-frame edge-trigger helpers.
+   * Tracks keyboard, mouse, and touch input with edge-triggering, focus guards, and scroll safety.
    */
   class InputManager {
-    constructor(canvas, onUserGesture) {
+    constructor(canvas, onUserGesture, isGameplayActive = () => false) {
       this.canvas = canvas;
       this.onUserGesture = onUserGesture;
+      this.isGameplayActive = isGameplayActive;
       this.keysDown = new Set();
       this.keysPressed = new Set();
       this.keysReleased = new Set();
+      this._horizStack = [];
+      this._rotStack = [];
 
       this.mouse = {
         x: CONFIG.WIDTH * 0.5,
@@ -355,6 +358,53 @@
       this._bindEvents();
     }
 
+    _isTypingTarget(target) {
+      if (!target || typeof target !== "object") return false;
+      const tag = target.tagName ? String(target.tagName).toUpperCase() : "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+      if (target.isContentEditable) return true;
+      if (typeof target.closest === "function" && target.closest("[contenteditable='true']")) {
+        return true;
+      }
+      return false;
+    }
+
+    _isButtonTarget(target) {
+      if (!target || typeof target !== "object") return false;
+      const tag = target.tagName ? String(target.tagName).toUpperCase() : "";
+      if (tag === "BUTTON" || tag === "A") return true;
+      if (typeof target.closest === "function" && target.closest("button, a[href]")) {
+        return true;
+      }
+      return false;
+    }
+
+    _syncDirectionStacks() {
+      const leftHeld = this.keysDown.has("KeyA") || this.keysDown.has("ArrowLeft");
+      const rightHeld = this.keysDown.has("KeyD") || this.keysDown.has("ArrowRight");
+      this._horizStack = this._horizStack.filter((d) => (d === "left" ? leftHeld : rightHeld));
+
+      const ccwHeld = this.keysDown.has("KeyQ");
+      const cwHeld = this.keysDown.has("KeyE");
+      this._rotStack = this._rotStack.filter((d) => (d === "ccw" ? ccwHeld : cwHeld));
+    }
+
+    _pushDirectionForCode(code) {
+      if (code === "KeyA" || code === "ArrowLeft") {
+        this._horizStack = this._horizStack.filter((d) => d !== "left");
+        this._horizStack.push("left");
+      } else if (code === "KeyD" || code === "ArrowRight") {
+        this._horizStack = this._horizStack.filter((d) => d !== "right");
+        this._horizStack.push("right");
+      } else if (code === "KeyQ") {
+        this._rotStack = this._rotStack.filter((d) => d !== "ccw");
+        this._rotStack.push("ccw");
+      } else if (code === "KeyE") {
+        this._rotStack = this._rotStack.filter((d) => d !== "cw");
+        this._rotStack.push("cw");
+      }
+    }
+
     setTouchControl(action, isPressed) {
       if (this.onUserGesture) this.onUserGesture();
       if (action === "jump") {
@@ -364,8 +414,9 @@
           }
           this.keysDown.add("Space");
         } else {
-          this.keysDown.delete("Space");
-          this.keysReleased.add("Space");
+          if (this.keysDown.delete("Space")) {
+            this.keysReleased.add("Space");
+          }
         }
         return;
       }
@@ -382,63 +433,158 @@
       this.touch.expose = false;
     }
 
+    clearPressed() {
+      this.keysPressed.clear();
+      this.keysReleased.clear();
+      this.mouse.justClicked = false;
+      this.mouse.movedThisFrame = false;
+    }
+
+    clearKeys() {
+      this.keysDown.clear();
+      this.keysPressed.clear();
+      this.keysReleased.clear();
+      this._horizStack = [];
+      this._rotStack = [];
+      this.clearTouchControls();
+    }
+
+    clearAll() {
+      this.clearKeys();
+      this.mouse.isDown = false;
+      this.mouse.justClicked = false;
+      this.mouse.movedThisFrame = false;
+    }
+
     _bindEvents() {
+      const scrollBlockCodes = new Set([
+        "Space",
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowUp",
+        "ArrowDown",
+        "PageUp",
+        "PageDown",
+        "Home",
+        "End",
+      ]);
+
       window.addEventListener("keydown", (event) => {
-        if (this.onUserGesture) this.onUserGesture();
-        if (event.repeat) return;
+        const target = event.target || document.activeElement;
+        if (this._isTypingTarget(target)) {
+          return;
+        }
 
-        const gameKeys = [
-          "Space",
-          "ArrowLeft",
-          "ArrowRight",
-          "ArrowUp",
-          "ArrowDown",
-          "KeyA",
-          "KeyD",
-          "KeyQ",
-          "KeyE",
-          "KeyF",
-          "KeyR",
-          "KeyM",
-          "Enter",
-          "Escape",
-        ];
+        const gameplayActive = this.isGameplayActive();
+        const onButton = this._isButtonTarget(target);
 
-        if (gameKeys.includes(event.code)) {
-          if (event.code === "Space" || event.code.startsWith("Arrow")) {
+        // Ignore OS/browser modifier chords so shortcuts (Ctrl+R, Alt+Tab, Cmd+M) never stick keys
+        if (event.ctrlKey || event.metaKey || event.altKey) {
+          this.clearKeys();
+          return;
+        }
+
+        if (event.repeat) {
+          if (
+            scrollBlockCodes.has(event.code) &&
+            (gameplayActive || !onButton)
+          ) {
+            event.preventDefault();
+          } else if (onButton && (event.code === "Space" || event.code === "Enter")) {
+            // Prevent holding Enter/Space on focused buttons from firing repeated activations
             event.preventDefault();
           }
+          return;
+        }
+
+        if (this.onUserGesture) this.onUserGesture();
+
+        if (scrollBlockCodes.has(event.code)) {
+          if (gameplayActive || !onButton || event.code.startsWith("Arrow")) {
+            event.preventDefault();
+          }
+        }
+
+        if (gameplayActive && onButton && target instanceof HTMLElement) {
+          target.blur();
+        }
+
+        // Prevent Space/Enter held for button activation in overlays from queuing gameplay presses
+        if (!gameplayActive && onButton && (event.code === "Space" || event.code === "Enter")) {
+          return;
         }
 
         if (!this.keysDown.has(event.code)) {
           this.keysPressed.add(event.code);
         }
         this.keysDown.add(event.code);
+        this._pushDirectionForCode(event.code);
       });
 
       window.addEventListener("keyup", (event) => {
-        this.keysDown.delete(event.code);
-        this.keysReleased.add(event.code);
+        if (this.keysDown.delete(event.code)) {
+          this.keysReleased.add(event.code);
+        }
+        this._syncDirectionStacks();
       });
 
       window.addEventListener("blur", () => {
-        this.keysDown.clear();
-        this.keysPressed.clear();
-        this.keysReleased.clear();
-        this.mouse.isDown = false;
+        this.clearAll();
       });
 
-      this.canvas.addEventListener("mousemove", (event) => {
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          this.clearAll();
+        }
+      });
+
+      window.addEventListener("pagehide", () => {
+        this.clearAll();
+      });
+
+      window.addEventListener("focus", () => {
+        this.clearPressed();
+      });
+
+      this.canvas.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        this.clearAll();
+      });
+
+      window.addEventListener("mousemove", (event) => {
+        const rect = this.canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+
+        const insideRect =
+          event.clientX >= rect.left &&
+          event.clientX <= rect.right &&
+          event.clientY >= rect.top &&
+          event.clientY <= rect.bottom;
+
+        const target = event.target;
+        const onBlockingOverlay =
+          target &&
+          typeof target.closest === "function" &&
+          Boolean(target.closest(".overlay:not(.hidden), .touch-controls"));
+        const onCanvasOrHud =
+          target === this.canvas ||
+          (this.isGameplayActive() && insideRect && !onBlockingOverlay);
+
+        if (!insideRect || !onCanvasOrHud) {
+          this.mouse.inCanvas = false;
+          return;
+        }
+
         const prevX = this.mouse.x;
         const prevY = this.mouse.y;
-        this._updateMousePosition(event);
+        this._updateMousePosition(event, rect);
         this.mouse.inCanvas = true;
-        if (Math.hypot(this.mouse.x - prevX, this.mouse.y - prevY) > 0.75) {
+        if (Math.hypot(this.mouse.x - prevX, this.mouse.y - prevY) > 0.15) {
           this.mouse.movedThisFrame = true;
         }
       });
 
-      this.canvas.addEventListener("mouseleave", () => {
+      document.addEventListener("mouseleave", () => {
         this.mouse.inCanvas = false;
         this.mouse.isDown = false;
       });
@@ -450,6 +596,7 @@
         this.mouse.inCanvas = true;
         this.mouse.isDown = true;
         this.mouse.justClicked = true;
+        this.mouse.movedThisFrame = true;
       });
 
       window.addEventListener("mouseup", (event) => {
@@ -459,8 +606,9 @@
       });
     }
 
-    _updateMousePosition(event) {
-      const rect = this.canvas.getBoundingClientRect();
+    _updateMousePosition(event, cachedRect = null) {
+      if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
+      const rect = cachedRect || this.canvas.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
       const scaleX = CONFIG.WIDTH / rect.width;
       const scaleY = CONFIG.HEIGHT / rect.height;
@@ -489,14 +637,26 @@
     }
 
     getHorizontalAxis() {
-      const left = this.isDown("KeyA") || this.isDown("ArrowLeft") || this.touch.left ? 1 : 0;
-      const right = this.isDown("KeyD") || this.isDown("ArrowRight") || this.touch.right ? 1 : 0;
+      if (this.touch.left !== this.touch.right) {
+        return this.touch.right ? 1 : -1;
+      }
+      if (this._horizStack.length > 0) {
+        return this._horizStack[this._horizStack.length - 1] === "right" ? 1 : -1;
+      }
+      const left = this.isDown("KeyA") || this.isDown("ArrowLeft") ? 1 : 0;
+      const right = this.isDown("KeyD") || this.isDown("ArrowRight") ? 1 : 0;
       return right - left;
     }
 
     getApertureAxis() {
-      const ccw = this.isDown("KeyQ") || this.touch.rotCcw ? 1 : 0;
-      const cw = this.isDown("KeyE") || this.touch.rotCw ? 1 : 0;
+      if (this.touch.rotCcw !== this.touch.rotCw) {
+        return this.touch.rotCw ? 1 : -1;
+      }
+      if (this._rotStack.length > 0) {
+        return this._rotStack[this._rotStack.length - 1] === "cw" ? 1 : -1;
+      }
+      const ccw = this.isDown("KeyQ") ? 1 : 0;
+      const cw = this.isDown("KeyE") ? 1 : 0;
       return cw - ccw;
     }
 
@@ -1381,7 +1541,7 @@
       if (rotAxis !== 0) {
         this.aimMode = "keyboard";
         this.angle = normalizeAngle(this.angle + rotAxis * CONFIG.APERTURE_ROT_SPEED * dt);
-      } else if (input.mouse.inCanvas && input.mouse.movedThisFrame) {
+      } else if (input.mouse.inCanvas && (input.mouse.movedThisFrame || input.mouse.justClicked)) {
         this.aimMode = "mouse";
       }
 
@@ -2695,7 +2855,11 @@
       };
 
       this.audio = new AudioSystem();
-      this.input = new InputManager(this.canvas, () => this.audio.unlock());
+      this.input = new InputManager(
+        this.canvas,
+        () => this.audio.unlock(),
+        () => this.state === GAME_STATES.PLAYING
+      );
       this.environment = new GlacierEnvironment();
       this.particles = new ParticleSystem();
       this.camera = new Camera();
@@ -2877,8 +3041,22 @@
     }
 
     _bindUIEvents() {
-      const unlockAnd = (fn) => () => {
+      let lastUiActionAt = -1000;
+      const unlockAnd = (fn, { debounceMs = 160, blurOnClick = true } = {}) => (event) => {
+        if (debounceMs > 0) {
+          const now = performance.now();
+          if (now - lastUiActionAt < debounceMs) return;
+          lastUiActionAt = now;
+        }
         this.audio.unlock();
+        if (
+          blurOnClick &&
+          event &&
+          event.currentTarget instanceof HTMLElement &&
+          (event.detail > 0 || this.state === GAME_STATES.PLAYING)
+        ) {
+          event.currentTarget.blur();
+        }
         fn();
       };
 
@@ -2918,12 +3096,15 @@
         this.audio.setMusicVolume(pct / 100);
       });
 
-      this.ui.btnQualityHigh.addEventListener("click", unlockAnd(() => this._setGraphicsQuality("high")));
-      this.ui.btnQualityBalanced.addEventListener("click", unlockAnd(() => this._setGraphicsQuality("balanced")));
+      this.ui.btnQualityHigh.addEventListener("click", unlockAnd(() => this._setGraphicsQuality("high"), { debounceMs: 0 }));
+      this.ui.btnQualityBalanced.addEventListener("click", unlockAnd(() => this._setGraphicsQuality("balanced"), { debounceMs: 0 }));
 
       // Audio & Fullscreen quick toggles
-      this.ui.btnHudAudio.addEventListener("click", unlockAnd(() => this._toggleMuteUI()));
-      this.ui.btnMenuAudio.addEventListener("click", unlockAnd(() => this._toggleMuteUI()));
+      this.ui.btnHudAudio.addEventListener("click", unlockAnd(() => {
+        this._toggleMuteUI();
+        if (this.ui.btnHudAudio instanceof HTMLElement) this.ui.btnHudAudio.blur();
+      }, { debounceMs: 0 }));
+      this.ui.btnMenuAudio.addEventListener("click", unlockAnd(() => this._toggleMuteUI(), { debounceMs: 0 }));
       this.ui.btnMenuFullscreen.addEventListener("click", unlockAnd(() => this._toggleFullscreen()));
       this.ui.btnSettingsFullscreen.addEventListener("click", unlockAnd(() => this._toggleFullscreen()));
 
@@ -2932,6 +3113,7 @@
       this.ui.btnIntroBegin.addEventListener("click", unlockAnd(() => this.beginLoadedLevel()));
 
       this.ui.btnHudPause.addEventListener("click", unlockAnd(() => {
+        if (this.ui.btnHudPause instanceof HTMLElement) this.ui.btnHudPause.blur();
         if (this.state === GAME_STATES.PLAYING) {
           this.setState(GAME_STATES.PAUSED);
         }
@@ -3089,7 +3271,19 @@
       this.ui.finalVictoryOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.FINAL_VICTORY));
 
       if (nextState !== GAME_STATES.PLAYING) {
-        this.input.clearTouchControls();
+        this.input.clearAll();
+        for (const btn of [
+          this.ui.touchLeft,
+          this.ui.touchRight,
+          this.ui.touchJump,
+          this.ui.touchRotCcw,
+          this.ui.touchRotCw,
+          this.ui.touchExpose,
+        ]) {
+          if (btn) btn.classList.remove("is-active");
+        }
+      } else {
+        this.input.clearPressed();
       }
 
       if (nextState === GAME_STATES.PAUSED) {
@@ -3238,27 +3432,31 @@
     }
 
     update(dt) {
-      if (this.input.wasPressed("KeyM")) {
+      if (this.input.consumePressed("KeyM")) {
         this._toggleMuteUI();
       }
 
       if (this.state === GAME_STATES.LEVEL_INTRO) {
-        const focusedButton =
-          document.activeElement && document.activeElement.tagName === "BUTTON";
+        const focusedInteractive =
+          document.activeElement &&
+          (document.activeElement.tagName === "BUTTON" ||
+            document.activeElement.tagName === "INPUT" ||
+            document.activeElement.tagName === "SELECT" ||
+            document.activeElement.tagName === "TEXTAREA");
         if (
-          this.input.wasPressed("Space") ||
-          (this.input.wasPressed("Enter") && !focusedButton)
+          !focusedInteractive &&
+          (this.input.consumePressed("Space") || this.input.consumePressed("Enter"))
         ) {
           this.beginLoadedLevel();
           return;
         }
-        if (this.input.wasPressed("Escape")) {
+        if (this.input.consumePressed("Escape")) {
           this.returnToMenu();
           return;
         }
       }
 
-      if (this.input.wasPressed("Escape")) {
+      if (this.input.consumePressed("Escape")) {
         if (this.state === GAME_STATES.PLAYING) {
           this.setState(GAME_STATES.PAUSED);
           return;
@@ -3275,7 +3473,7 @@
       }
 
       if (
-        this.input.wasPressed("KeyR") &&
+        this.input.consumePressed("KeyR") &&
         (this.state === GAME_STATES.PLAYING ||
           this.state === GAME_STATES.PAUSED ||
           this.state === GAME_STATES.FAILED ||
@@ -3365,6 +3563,8 @@
             return;
           }
 
+          this.camera.update(stepDt, this.player);
+
           const activeTarget = this._getNearestUncapturedSilhouette();
           this.aperture.update(stepDt, this.input, this.player, this.camera.x, activeTarget, this.camera.y);
 
@@ -3416,8 +3616,6 @@
             this._triggerLevelComplete();
             return;
           }
-
-          this.camera.update(stepDt, this.player);
         }
 
         this.interpAlpha = this.physicsAccumulator / CONFIG.FIXED_DT;
