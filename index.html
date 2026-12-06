@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#07111f" />
   <title>G1498 – GLACIER APERTURE</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -81,40 +84,14 @@
       </div>
     </header>
 
+    <!-- Non-blocking Orientation Suggestion (Constrained Portrait Touchscreens Only) -->
+    <aside id="orientation-banner" class="orientation-banner hidden" role="status" aria-live="polite" aria-hidden="true">
+      <span class="orientation-copy">&#8635; Rotate to landscape for wider glacier view</span>
+      <button type="button" id="btn-dismiss-orientation" class="orientation-dismiss" aria-label="Dismiss orientation suggestion">Continue</button>
+    </aside>
+
     <div id="stage-container">
       <canvas id="game-canvas" width="640" height="360" aria-label="Glacier Aperture Game Canvas"></canvas>
-
-      <!-- Responsive Touch Controls (Shown on touchscreens / small screens during active play) -->
-      <div id="touch-controls" class="touch-controls hidden" aria-hidden="true" role="group" aria-label="Touch Controls">
-        <div class="touch-group touch-group-move">
-          <button type="button" id="touch-left" class="touch-btn touch-btn-dir" aria-label="Move Left" data-touch-action="left">
-            <span class="touch-glyph" aria-hidden="true">&larr;</span>
-            <span class="touch-sub">LEFT</span>
-          </button>
-          <button type="button" id="touch-right" class="touch-btn touch-btn-dir" aria-label="Move Right" data-touch-action="right">
-            <span class="touch-glyph" aria-hidden="true">&rarr;</span>
-            <span class="touch-sub">RIGHT</span>
-          </button>
-          <button type="button" id="touch-jump" class="touch-btn touch-btn-wide" aria-label="Jump" data-touch-action="jump">
-            <span class="touch-glyph" aria-hidden="true">&uarr;</span>
-            <span class="touch-sub">JUMP</span>
-          </button>
-        </div>
-        <div class="touch-group touch-group-aperture">
-          <button type="button" id="touch-rot-ccw" class="touch-btn" aria-label="Rotate Aperture Left" data-touch-action="rotCcw">
-            <span class="touch-glyph" aria-hidden="true">&#8634;</span>
-            <span class="touch-sub">ROT L</span>
-          </button>
-          <button type="button" id="touch-rot-cw" class="touch-btn" aria-label="Rotate Aperture Right" data-touch-action="rotCw">
-            <span class="touch-glyph" aria-hidden="true">&#8635;</span>
-            <span class="touch-sub">ROT R</span>
-          </button>
-          <button type="button" id="touch-expose" class="touch-btn touch-btn-accent" aria-label="Activate Light Exposure" data-touch-action="expose">
-            <span class="touch-glyph" aria-hidden="true">&#9728;</span>
-            <span class="touch-sub">LIGHT</span>
-          </button>
-        </div>
-      </div>
 
       <!-- Redesigned Main Menu -->
       <section id="menu-overlay" class="overlay overlay-menu" aria-labelledby="menu-title">
@@ -438,6 +415,38 @@
           </div>
         </div>
       </section>
+    </div>
+
+    <!-- Responsive Touch Controls (Floating in Landscape / Docked Below Canvas in Portrait) -->
+    <div id="touch-controls" class="touch-controls hidden" aria-hidden="true" role="group" aria-label="Touch Controls">
+      <div class="touch-group touch-group-move">
+        <button type="button" id="touch-left" class="touch-btn touch-btn-dir" aria-label="Move Left" data-touch-action="left">
+          <span class="touch-glyph" aria-hidden="true">&larr;</span>
+          <span class="touch-sub">LEFT</span>
+        </button>
+        <button type="button" id="touch-right" class="touch-btn touch-btn-dir" aria-label="Move Right" data-touch-action="right">
+          <span class="touch-glyph" aria-hidden="true">&rarr;</span>
+          <span class="touch-sub">RIGHT</span>
+        </button>
+        <button type="button" id="touch-jump" class="touch-btn touch-btn-wide" aria-label="Jump" data-touch-action="jump">
+          <span class="touch-glyph" aria-hidden="true">&uarr;</span>
+          <span class="touch-sub">JUMP</span>
+        </button>
+      </div>
+      <div class="touch-group touch-group-aperture">
+        <button type="button" id="touch-rot-ccw" class="touch-btn" aria-label="Rotate Aperture Left" data-touch-action="rotCcw">
+          <span class="touch-glyph" aria-hidden="true">&#8634;</span>
+          <span class="touch-sub">ROT L</span>
+        </button>
+        <button type="button" id="touch-rot-cw" class="touch-btn" aria-label="Rotate Aperture Right" data-touch-action="rotCw">
+          <span class="touch-glyph" aria-hidden="true">&#8635;</span>
+          <span class="touch-sub">ROT R</span>
+        </button>
+        <button type="button" id="touch-expose" class="touch-btn touch-btn-accent" aria-label="Activate Light Exposure" data-touch-action="expose">
+          <span class="touch-glyph" aria-hidden="true">&#9728;</span>
+          <span class="touch-sub">LIGHT</span>
+        </button>
+      </div>
     </div>
   </main>
 

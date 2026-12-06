@@ -30,6 +30,8 @@ body {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
+  touch-action: none;
+  -webkit-text-size-adjust: 100%;
   background: radial-gradient(circle at 50% 22%, #112b47 0%, var(--bg-glacier-dark) 48%, var(--bg-deep-navy) 100%);
   color: var(--white);
   font-family: var(--font-display);
@@ -47,14 +49,23 @@ body {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: clamp(4px, 1vw, 14px);
+  padding:
+    max(6px, env(safe-area-inset-top))
+    max(8px, env(safe-area-inset-right))
+    max(6px, env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left));
+  touch-action: none;
 }
 
 #game-shell:fullscreen,
 #game-shell:-webkit-full-screen {
   width: 100vw;
   height: 100vh;
-  padding: 6px 10px;
+  padding:
+    max(6px, env(safe-area-inset-top))
+    max(10px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom))
+    max(10px, env(safe-area-inset-left));
   background: radial-gradient(circle at 50% 20%, #0d2239 0%, #050d1a 55%, #02060e 100%);
 }
 
@@ -327,21 +338,67 @@ body {
   background: var(--emerald);
 }
 
+.orientation-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: min(100%, 560px);
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: rgba(11, 29, 48, 0.88);
+  border: 1px solid rgba(54, 217, 245, 0.42);
+  box-shadow: 0 6px 18px rgba(2, 8, 20, 0.36);
+  flex-shrink: 0;
+}
+
+.orientation-copy {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--ice-blue);
+  letter-spacing: 0.04em;
+}
+
+.orientation-dismiss {
+  min-height: 36px;
+  padding: 4px 12px;
+  border-radius: 7px;
+  border: 1px solid rgba(142, 223, 255, 0.35);
+  background: rgba(20, 56, 92, 0.72);
+  color: var(--white);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  flex-shrink: 0;
+}
+
 /* ==================================================
    TOUCH CONTROLS (Translucent Ice Mobile & Tablet UI)
 ================================================== */
 .touch-controls {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 10px;
-  z-index: 14;
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 26;
   display: none;
   align-items: flex-end;
   justify-content: space-between;
   gap: 10px;
   pointer-events: none;
   touch-action: none;
+}
+
+#game-shell.is-portrait .touch-controls {
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  width: min(100%, 560px);
+  margin-top: 2px;
+  padding-bottom: max(2px, env(safe-area-inset-bottom));
 }
 
 .touch-group {
@@ -573,7 +630,10 @@ body {
   width: min(100%, 500px);
   max-height: 100%;
   overflow-y: auto;
-  padding: clamp(18px, 2.8vw, 30px);
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  padding: clamp(14px, 2.4vw, 28px);
   border-radius: 14px;
   background: linear-gradient(165deg, rgba(11, 29, 48, 0.84) 0%, rgba(7, 17, 31, 0.88) 100%);
   border: 1px solid var(--border-subtle);
@@ -1089,10 +1149,22 @@ kbd {
 /* ==================================================
    RESPONSIVE BREAKPOINTS (Desktop, Laptop, Tablet, Mobile)
 ================================================== */
+@media (pointer: coarse) {
+  .btn,
+  .hud-icon-btn,
+  .utility-btn,
+  .seg-btn {
+    min-height: 44px;
+  }
+
+  input[type="range"] {
+    height: 28px;
+  }
+}
+
 @media (max-width: 1080px), (max-height: 700px) {
   #game-shell {
     gap: 4px;
-    padding: 4px 6px;
   }
 
   .hud {
@@ -1112,6 +1184,33 @@ kbd {
 
   .hud-obj-text {
     font-size: 0.68rem;
+  }
+}
+
+@media (max-height: 460px) and (orientation: landscape) {
+  .hud {
+    padding: 3px 6px;
+    gap: 2px;
+  }
+
+  .hud-bottom-strip,
+  .hud-pulse-dot,
+  .hud-icon {
+    display: none;
+  }
+
+  .panel {
+    padding: 10px 14px;
+  }
+
+  .game-title {
+    font-size: 1.35rem;
+    margin-bottom: 4px;
+  }
+
+  .title-divider,
+  .menu-footer-hints {
+    display: none;
   }
 }
 
@@ -1143,6 +1242,10 @@ kbd {
 }
 
 @media (max-width: 560px) {
+  .hud-level-pill {
+    display: none;
+  }
+
   .menu-tag {
     display: none;
   }
@@ -1153,6 +1256,16 @@ kbd {
 
   .results-grid {
     grid-template-columns: 1fr;
+  }
+
+  .panel {
+    padding: 12px 12px;
+  }
+
+  .btn {
+    min-height: 44px;
+    padding: 9px 12px;
+    font-size: 0.74rem;
   }
 }
 

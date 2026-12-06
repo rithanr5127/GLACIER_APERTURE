@@ -3446,6 +3446,8 @@
       this.ui = {
         gameShell: document.getElementById("game-shell"),
         stageContainer: document.getElementById("stage-container"),
+        orientationBanner: document.getElementById("orientation-banner"),
+        btnDismissOrientation: document.getElementById("btn-dismiss-orientation"),
         hud: document.getElementById("hud"),
         hudLevel: document.getElementById("hud-level"),
         hudPlayerStatus: document.getElementById("hud-player-status"),
@@ -3576,24 +3578,49 @@
       this.lastTimestamp = 0;
       this.canvasScaleX = 1;
       this.canvasScaleY = 1;
+      this.isPortrait = false;
+      this._orientationDismissed = false;
 
       this._bindUIEvents();
       this._handleResize();
       this._syncAudioUI();
       this._syncFullscreenUI();
-      window.addEventListener("resize", () => this._handleResize());
+
+      const handleViewportChange = () => this._handleResize();
+      const handleOrientationChange = () => {
+        this._handleResize();
+        setTimeout(() => this._handleResize(), 120);
+      };
+
+      window.addEventListener("resize", handleViewportChange);
+      window.addEventListener("orientationchange", handleOrientationChange);
+      if (window.screen && window.screen.orientation && typeof window.screen.orientation.addEventListener === "function") {
+        window.screen.orientation.addEventListener("change", handleOrientationChange);
+      }
+      if (window.visualViewport && typeof window.visualViewport.addEventListener === "function") {
+        window.visualViewport.addEventListener("resize", handleViewportChange);
+      }
       document.addEventListener("fullscreenchange", () => {
         this._syncFullscreenUI();
-        this._handleResize();
+        handleViewportChange();
       });
       document.addEventListener("webkitfullscreenchange", () => {
         this._syncFullscreenUI();
-        this._handleResize();
+        handleViewportChange();
       });
       if (typeof ResizeObserver === "function" && this.ui.gameShell) {
-        this._resizeObserver = new ResizeObserver(() => this._handleResize());
+        this._resizeObserver = new ResizeObserver(handleViewportChange);
         this._resizeObserver.observe(this.ui.gameShell);
       }
+
+      // Prevent unwanted pinch/double-tap browser zoom on mobile during gameplay
+      const blockPinchDuringPlay = (ev) => {
+        if (this.state === GAME_STATES.PLAYING) {
+          ev.preventDefault();
+        }
+      };
+      document.addEventListener("gesturestart", blockPinchDuringPlay, { passive: false });
+      document.addEventListener("gesturechange", blockPinchDuringPlay, { passive: false });
 
       this.loadLevel(1);
       this.setState(GAME_STATES.MENU);
@@ -3850,7 +3877,15 @@
       this.ui.btnVictoryMenu.addEventListener("click", unlockAnd(() => this.returnToMenu()));
       this.ui.btnFinalReplayAll.addEventListener("click", unlockAnd(() => this.showLevelIntro(1)));
       this.ui.btnFinalReplayL2.addEventListener("click", unlockAnd(() => this.showLevelIntro(2)));
-      this.ui.btnFinalMenu.addEventListener("click", unlockAnd(() => this.returnToMenu()));
+      if (this.ui.btnFinalMenu) {
+        this.ui.btnFinalMenu.addEventListener("click", unlockAnd(() => this.returnToMenu()));
+      }
+      if (this.ui.btnDismissOrientation) {
+        this.ui.btnDismissOrientation.addEventListener("click", unlockAnd(() => {
+          this._orientationDismissed = true;
+          this._handleResize();
+        }, { debounceMs: 0 }));
+      }
 
       // Multi-touch pointer controls binding (tracks per-pointerId to avoid stuck buttons or mouse ghosts)
       const activeTouchPointers = new Map();
@@ -4041,28 +4076,73 @@
 
     _handleResize() {
       const aspect = CONFIG.WIDTH / CONFIG.HEIGHT;
-      const winW = Math.max(320, Number(window.innerWidth) || 1280);
-      const winH = Math.max(240, Number(window.innerHeight) || 720);
+      const vv = window.visualViewport;
+      const winW = Math.max(
+        280,
+        Math.round(vv && vv.width > 0 ? vv.width : Number(window.innerWidth) || 1280)
+      );
+      const winH = Math.max(
+        220,
+        Math.round(vv && vv.height > 0 ? vv.height : Number(window.innerHeight) || 720)
+      );
       const isFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
       const maxStageW = isFullscreen ? winW : 1760;
+
+      const wasPortrait = this.isPortrait;
+      const isPortrait = winH > winW;
+      this.isPortrait = isPortrait;
+      if (wasPortrait !== isPortrait && typeof this._clearAllTouchPointers === "function") {
+        this._clearAllTouchPointers();
+      }
+
+      if (this.ui && this.ui.gameShell) {
+        this.ui.gameShell.classList.toggle("is-portrait", isPortrait);
+      }
+
+      // Suggest landscape gently when constrained in portrait on touch devices without blocking browser access
+      const showOrientationHint =
+        Boolean(this.input && this.input.touchDetected) &&
+        isPortrait &&
+        !this._orientationDismissed &&
+        winW < 768;
+      if (this.ui && this.ui.orientationBanner) {
+        this.ui.orientationBanner.classList.toggle("hidden", !showOrientationHint);
+        this.ui.orientationBanner.setAttribute("aria-hidden", String(!showOrientationHint));
+      }
 
       const shellEl = this.ui && this.ui.gameShell;
       const shellRect = shellEl && typeof shellEl.getBoundingClientRect === "function"
         ? shellEl.getBoundingClientRect()
         : null;
-      const availBaseW = shellRect && shellRect.width > 0 ? shellRect.width : winW;
-      const availBaseH = shellRect && shellRect.height > 0 ? shellRect.height : winH;
+      const availBaseW = shellRect && shellRect.width > 0 ? Math.min(winW, shellRect.width) : winW;
+      const availBaseH = shellRect && shellRect.height > 0 ? Math.min(winH, shellRect.height) : winH;
 
       const pad = winW <= 820 ? 10 : isFullscreen ? 16 : 24;
       const hudVisible = this.ui && this.ui.hud && !this.ui.hud.classList.contains("hidden");
       let hudH = 0;
       if (hudVisible && typeof this.ui.hud.getBoundingClientRect === "function") {
         const hudRect = this.ui.hud.getBoundingClientRect();
-        hudH = hudRect && hudRect.height > 0 ? hudRect.height + 6 : 56;
+        hudH = hudRect && hudRect.height > 0 ? hudRect.height + 6 : 52;
       }
 
-      const maxW = Math.max(320, Math.min(maxStageW, availBaseW - pad));
-      const maxH = Math.max(180, availBaseH - pad - hudH);
+      let bannerH = 0;
+      if (showOrientationHint && typeof this.ui.orientationBanner.getBoundingClientRect === "function") {
+        const bRect = this.ui.orientationBanner.getBoundingClientRect();
+        bannerH = bRect && bRect.height > 0 ? bRect.height + 6 : 44;
+      }
+
+      let portraitTouchH = 0;
+      const touchVisible =
+        this.ui &&
+        this.ui.touchControls &&
+        !this.ui.touchControls.classList.contains("hidden");
+      if (touchVisible && isPortrait && typeof this.ui.touchControls.getBoundingClientRect === "function") {
+        const tRect = this.ui.touchControls.getBoundingClientRect();
+        portraitTouchH = tRect && tRect.height > 0 ? tRect.height + 8 : 66;
+      }
+
+      const maxW = Math.max(260, Math.min(maxStageW, availBaseW - pad));
+      const maxH = Math.max(146, availBaseH - pad - hudH - bannerH - portraitTouchH);
 
       let stageW = maxW;
       let stageH = stageW / aspect;
