@@ -8,81 +8,81 @@
 </head>
 <body>
   <main id="game-shell">
+    <!-- Minimal Translucent In-Game HUD (Dedicated non-overlapping bar above 16:9 canvas) -->
+    <header id="hud" class="hud hidden" aria-hidden="true">
+      <div class="hud-top-row">
+        <div class="hud-cluster hud-left">
+          <div class="hud-pill hud-level-pill">
+            <span class="hud-pulse-dot" aria-hidden="true"></span>
+            <span class="hud-level-text" id="hud-level">LEVEL 1 // FROZEN RIDGE</span>
+          </div>
+
+          <div class="hud-pill hud-stat-pill">
+            <span class="hud-icon" aria-hidden="true">&#9678;</span>
+            <span class="hud-label">STATUS</span>
+            <span class="hud-value" id="hud-player-status">IDLE</span>
+          </div>
+
+          <div class="hud-pill hud-meter-pill">
+            <div class="hud-meter-header">
+              <span class="hud-label">EXPOSURE</span>
+              <span class="hud-value" id="hud-exposure">6.5s</span>
+            </div>
+            <div class="hud-progress-track">
+              <div class="hud-progress-fill" id="hud-exposure-bar"></div>
+            </div>
+          </div>
+
+          <div class="hud-pill hud-stat-pill">
+            <span class="hud-label">IRIS</span>
+            <span class="hud-value" id="hud-alignment">OFF-AXIS</span>
+          </div>
+        </div>
+
+        <div class="hud-cluster hud-right">
+          <div class="hud-pill hud-meter-pill">
+            <div class="hud-meter-header">
+              <span class="hud-label">SILHOUETTES</span>
+              <span class="hud-value" id="hud-silhouettes">0 / 2</span>
+            </div>
+            <div class="hud-progress-track">
+              <div class="hud-progress-fill fill-emerald" id="hud-silhouette-bar"></div>
+            </div>
+          </div>
+
+          <div class="hud-pill hud-stat-pill" id="hud-shadow-box">
+            <span class="hud-label">SHADOW</span>
+            <span class="hud-value" id="hud-shadow">IN 3.0s</span>
+          </div>
+
+          <div class="hud-pill hud-stat-pill hud-time-pill">
+            <span class="hud-label">TIME</span>
+            <span class="hud-value" id="hud-timer">00:00.0</span>
+          </div>
+
+          <button type="button" id="btn-hud-audio" class="hud-icon-btn" title="Toggle Audio (M)" aria-label="Toggle Audio">
+            SFX: ON
+          </button>
+          <button type="button" id="btn-hud-pause" class="hud-icon-btn" title="Pause Game (ESC)" aria-label="Pause Game">
+            PAUSE
+          </button>
+        </div>
+      </div>
+
+      <div class="hud-bottom-strip">
+        <div class="hud-objective-pill">
+          <span class="hud-obj-tag">OBJECTIVE</span>
+          <span class="hud-obj-text" id="hud-objective">Move and jump to approach the first silhouette target.</span>
+        </div>
+        <div class="hud-feedback-pill hidden" id="hud-feedback" aria-live="polite">
+          <span class="hud-feedback-dot" aria-hidden="true"></span>
+          <span id="hud-feedback-text">CHECKPOINT REACHED</span>
+        </div>
+      </div>
+    </header>
+
     <div id="stage-container">
       <canvas id="game-canvas" width="640" height="360" aria-label="Glacier Aperture Game Canvas"></canvas>
-
-      <!-- Minimal Translucent In-Game HUD -->
-      <header id="hud" class="hud hidden" aria-hidden="true">
-        <div class="hud-top-row">
-          <div class="hud-cluster hud-left">
-            <div class="hud-pill hud-level-pill">
-              <span class="hud-pulse-dot" aria-hidden="true"></span>
-              <span class="hud-level-text" id="hud-level">LEVEL 1 // FROZEN RIDGE</span>
-            </div>
-
-            <div class="hud-pill hud-stat-pill">
-              <span class="hud-icon" aria-hidden="true">&#9678;</span>
-              <span class="hud-label">STATUS</span>
-              <span class="hud-value" id="hud-player-status">IDLE</span>
-            </div>
-
-            <div class="hud-pill hud-meter-pill">
-              <div class="hud-meter-header">
-                <span class="hud-label">EXPOSURE</span>
-                <span class="hud-value" id="hud-exposure">6.5s</span>
-              </div>
-              <div class="hud-progress-track">
-                <div class="hud-progress-fill" id="hud-exposure-bar"></div>
-              </div>
-            </div>
-
-            <div class="hud-pill hud-stat-pill">
-              <span class="hud-label">IRIS</span>
-              <span class="hud-value" id="hud-alignment">OFF-AXIS</span>
-            </div>
-          </div>
-
-          <div class="hud-cluster hud-right">
-            <div class="hud-pill hud-meter-pill">
-              <div class="hud-meter-header">
-                <span class="hud-label">SILHOUETTES</span>
-                <span class="hud-value" id="hud-silhouettes">0 / 2</span>
-              </div>
-              <div class="hud-progress-track">
-                <div class="hud-progress-fill fill-emerald" id="hud-silhouette-bar"></div>
-              </div>
-            </div>
-
-            <div class="hud-pill hud-stat-pill" id="hud-shadow-box">
-              <span class="hud-label">SHADOW</span>
-              <span class="hud-value" id="hud-shadow">IN 3.0s</span>
-            </div>
-
-            <div class="hud-pill hud-stat-pill hud-time-pill">
-              <span class="hud-label">TIME</span>
-              <span class="hud-value" id="hud-timer">00:00.0</span>
-            </div>
-
-            <button type="button" id="btn-hud-audio" class="hud-icon-btn" title="Toggle Audio (M)" aria-label="Toggle Audio">
-              SFX: ON
-            </button>
-            <button type="button" id="btn-hud-pause" class="hud-icon-btn" title="Pause Game (ESC)" aria-label="Pause Game">
-              PAUSE
-            </button>
-          </div>
-        </div>
-
-        <div class="hud-bottom-strip">
-          <div class="hud-objective-pill">
-            <span class="hud-obj-tag">OBJECTIVE</span>
-            <span class="hud-obj-text" id="hud-objective">Move and jump to approach the first silhouette target.</span>
-          </div>
-          <div class="hud-feedback-pill hidden" id="hud-feedback" aria-live="polite">
-            <span class="hud-feedback-dot" aria-hidden="true"></span>
-            <span id="hud-feedback-text">CHECKPOINT REACHED</span>
-          </div>
-        </div>
-      </header>
 
       <!-- Responsive Touch Controls (Shown on touch / small screens during active play) -->
       <div id="touch-controls" class="touch-controls hidden" aria-hidden="true">

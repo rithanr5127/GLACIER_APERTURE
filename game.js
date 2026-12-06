@@ -341,6 +341,8 @@
       this.mouse = {
         x: CONFIG.WIDTH * 0.5,
         y: CONFIG.HEIGHT * 0.5,
+        clientX: null,
+        clientY: null,
         inCanvas: false,
         isDown: false,
         justClicked: false,
@@ -608,12 +610,34 @@
 
     _updateMousePosition(event, cachedRect = null) {
       if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
+      this.mouse.clientX = event.clientX;
+      this.mouse.clientY = event.clientY;
       const rect = cachedRect || this.canvas.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
       const scaleX = CONFIG.WIDTH / rect.width;
       const scaleY = CONFIG.HEIGHT / rect.height;
       this.mouse.x = Math.max(0, Math.min(CONFIG.WIDTH, (event.clientX - rect.left) * scaleX));
       this.mouse.y = Math.max(0, Math.min(CONFIG.HEIGHT, (event.clientY - rect.top) * scaleY));
+    }
+
+    syncMouseOnResize() {
+      if (!this.mouse.inCanvas) return;
+      if (!Number.isFinite(this.mouse.clientX) || !Number.isFinite(this.mouse.clientY)) return;
+      const rect = this.canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const insideRect =
+        this.mouse.clientX >= rect.left &&
+        this.mouse.clientX <= rect.right &&
+        this.mouse.clientY >= rect.top &&
+        this.mouse.clientY <= rect.bottom;
+      if (!insideRect) {
+        this.mouse.inCanvas = false;
+        return;
+      }
+      const scaleX = CONFIG.WIDTH / rect.width;
+      const scaleY = CONFIG.HEIGHT / rect.height;
+      this.mouse.x = Math.max(0, Math.min(CONFIG.WIDTH, (this.mouse.clientX - rect.left) * scaleX));
+      this.mouse.y = Math.max(0, Math.min(CONFIG.HEIGHT, (this.mouse.clientY - rect.top) * scaleY));
     }
 
     isDown(code) {
@@ -3346,6 +3370,7 @@
       this.ctx.imageSmoothingEnabled = false;
 
       this.ui = {
+        gameShell: document.getElementById("game-shell"),
         stageContainer: document.getElementById("stage-container"),
         hud: document.getElementById("hud"),
         hudLevel: document.getElementById("hud-level"),
@@ -3475,13 +3500,26 @@
       this.physicsAccumulator = 0;
       this.interpAlpha = 1;
       this.lastTimestamp = 0;
+      this.canvasScaleX = 1;
+      this.canvasScaleY = 1;
 
       this._bindUIEvents();
       this._handleResize();
       this._syncAudioUI();
       this._syncFullscreenUI();
       window.addEventListener("resize", () => this._handleResize());
-      document.addEventListener("fullscreenchange", () => this._syncFullscreenUI());
+      document.addEventListener("fullscreenchange", () => {
+        this._syncFullscreenUI();
+        this._handleResize();
+      });
+      document.addEventListener("webkitfullscreenchange", () => {
+        this._syncFullscreenUI();
+        this._handleResize();
+      });
+      if (typeof ResizeObserver === "function" && this.ui.gameShell) {
+        this._resizeObserver = new ResizeObserver(() => this._handleResize());
+        this._resizeObserver.observe(this.ui.gameShell);
+      }
 
       this.loadLevel(1);
       this.setState(GAME_STATES.MENU);
@@ -3780,24 +3818,32 @@
 
     _toggleFullscreen() {
       try {
-        if (!document.fullscreenElement) {
-          const target = this.ui.stageContainer || document.documentElement;
-          if (target && typeof target.requestFullscreen === "function") {
-            const p = target.requestFullscreen();
+        const fsElement = document.fullscreenElement || document.webkitFullscreenElement;
+        if (!fsElement) {
+          const target = this.ui.gameShell || this.ui.stageContainer || document.documentElement;
+          const req =
+            target &&
+            (target.requestFullscreen || target.webkitRequestFullscreen);
+          if (typeof req === "function") {
+            const p = req.call(target);
             if (p && typeof p.catch === "function") p.catch(() => {});
           }
-        } else if (typeof document.exitFullscreen === "function") {
-          const p = document.exitFullscreen();
-          if (p && typeof p.catch === "function") p.catch(() => {});
+        } else {
+          const exit = document.exitFullscreen || document.webkitExitFullscreen;
+          if (typeof exit === "function") {
+            const p = exit.call(document);
+            if (p && typeof p.catch === "function") p.catch(() => {});
+          }
         }
       } catch (_err) {
         // Ignore fullscreen blocks in embedded/headless environments
       }
       this._syncFullscreenUI();
+      this._handleResize();
     }
 
     _syncFullscreenUI() {
-      const active = Boolean(document.fullscreenElement);
+      const active = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
       if (this.ui.menuFullscreenLabel) {
         this.ui.menuFullscreenLabel.textContent = active ? "EXIT FULLSCREEN" : "FULLSCREEN";
       }
@@ -3831,11 +3877,69 @@
     }
 
     _handleResize() {
-      if (this.canvas.width !== CONFIG.WIDTH || this.canvas.height !== CONFIG.HEIGHT) {
-        this.canvas.width = CONFIG.WIDTH;
-        this.canvas.height = CONFIG.HEIGHT;
+      const aspect = CONFIG.WIDTH / CONFIG.HEIGHT;
+      const winW = Math.max(320, Number(window.innerWidth) || 1280);
+      const winH = Math.max(240, Number(window.innerHeight) || 720);
+      const isFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      const maxStageW = isFullscreen ? winW : 1760;
+
+      const shellEl = this.ui && this.ui.gameShell;
+      const shellRect = shellEl && typeof shellEl.getBoundingClientRect === "function"
+        ? shellEl.getBoundingClientRect()
+        : null;
+      const availBaseW = shellRect && shellRect.width > 0 ? shellRect.width : winW;
+      const availBaseH = shellRect && shellRect.height > 0 ? shellRect.height : winH;
+
+      const pad = winW <= 820 ? 10 : isFullscreen ? 16 : 24;
+      const hudVisible = this.ui && this.ui.hud && !this.ui.hud.classList.contains("hidden");
+      let hudH = 0;
+      if (hudVisible && typeof this.ui.hud.getBoundingClientRect === "function") {
+        const hudRect = this.ui.hud.getBoundingClientRect();
+        hudH = hudRect && hudRect.height > 0 ? hudRect.height + 6 : 56;
       }
+
+      const maxW = Math.max(320, Math.min(maxStageW, availBaseW - pad));
+      const maxH = Math.max(180, availBaseH - pad - hudH);
+
+      let stageW = maxW;
+      let stageH = stageW / aspect;
+      if (stageH > maxH) {
+        stageH = maxH;
+        stageW = stageH * aspect;
+      }
+
+      stageW = Math.floor(stageW);
+      stageH = Math.round(stageW / aspect);
+
+      if (this.ui && this.ui.stageContainer && this.ui.stageContainer.style) {
+        this.ui.stageContainer.style.width = `${stageW}px`;
+        this.ui.stageContainer.style.height = `${stageH}px`;
+      }
+      if (this.ui && this.ui.hud && this.ui.hud.style) {
+        this.ui.hud.style.width = `${stageW}px`;
+      }
+
+      const canvasRect =
+        this.canvas && typeof this.canvas.getBoundingClientRect === "function"
+          ? this.canvas.getBoundingClientRect()
+          : null;
+      const cssW = canvasRect && canvasRect.width > 0 ? canvasRect.width : stageW;
+      const dpr = Math.max(1, Math.min(3, Number(window.devicePixelRatio) || 1));
+
+      const bufferW = Math.max(CONFIG.WIDTH, Math.min(2560, Math.round(cssW * dpr)));
+      const bufferH = Math.max(CONFIG.HEIGHT, Math.round((bufferW * CONFIG.HEIGHT) / CONFIG.WIDTH));
+
+      if (this.canvas.width !== bufferW || this.canvas.height !== bufferH) {
+        this.canvas.width = bufferW;
+        this.canvas.height = bufferH;
+      }
+
+      this.canvasScaleX = this.canvas.width / CONFIG.WIDTH;
+      this.canvasScaleY = this.canvas.height / CONFIG.HEIGHT;
       this.ctx.imageSmoothingEnabled = false;
+      if (this.input && typeof this.input.syncMouseOnResize === "function") {
+        this.input.syncMouseOnResize();
+      }
     }
 
     setState(nextState) {
@@ -3899,6 +4003,7 @@
       }
 
       this.audio.setGameplayIntensity(nextState === GAME_STATES.PLAYING);
+      this._handleResize();
 
       if (
         (nextState === GAME_STATES.PLAYING || nextState === GAME_STATES.LEVEL_INTRO) &&
@@ -4494,6 +4599,10 @@
       const camX = Math.round(this.camera.getInterpolatedX(alpha));
       const camY = Math.round(this.camera.getInterpolatedY(alpha));
 
+      if (typeof ctx.setTransform === "function") {
+        ctx.setTransform(this.canvasScaleX || 1, 0, 0, this.canvasScaleY || 1, 0, 0);
+      }
+      ctx.imageSmoothingEnabled = false;
       ctx.clearRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
 
       // Screen-anchored sky, stars, aurora & parallax mountains
