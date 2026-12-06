@@ -84,7 +84,9 @@
    */
   const GAME_STATES = Object.freeze({
     MENU: "MENU",
+    LEVEL_SELECT: "LEVEL_SELECT",
     INSTRUCTIONS: "INSTRUCTIONS",
+    SETTINGS: "SETTINGS",
     LEVEL_INTRO: "LEVEL_INTRO",
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
@@ -111,10 +113,15 @@
     constructor() {
       this.ctx = null;
       this.masterGain = null;
+      this.sfxGain = null;
       this.ambienceGain = null;
       this.noiseBuffer = null;
       this.initialized = false;
       this.muted = false;
+      this.masterVolume = 1.0;
+      this.sfxVolume = 1.0;
+      this.musicVolume = 1.0;
+      this.isPlayingIntensity = false;
       this.lastTickTime = 0;
     }
 
@@ -132,8 +139,12 @@
       try {
         this.ctx = new AudioCtx();
         this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.value = this.muted ? 0 : 0.42;
+        this.masterGain.gain.value = this.muted ? 0 : 0.42 * this.masterVolume;
         this.masterGain.connect(this.ctx.destination);
+
+        this.sfxGain = this.ctx.createGain();
+        this.sfxGain.gain.value = this.sfxVolume;
+        this.sfxGain.connect(this.masterGain);
 
         this.noiseBuffer = this._createNoiseBuffer();
         this._startAmbience();
@@ -145,16 +156,39 @@
 
     toggleMute() {
       this.muted = !this.muted;
-      if (this.masterGain && this.ctx) {
-        this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.42, this.ctx.currentTime, 0.04);
-      }
+      this._syncMasterGain();
       return this.muted;
     }
 
+    setMasterVolume(norm) {
+      this.masterVolume = Math.max(0, Math.min(1, norm));
+      this._syncMasterGain();
+    }
+
+    setSfxVolume(norm) {
+      this.sfxVolume = Math.max(0, Math.min(1, norm));
+      if (this.sfxGain && this.ctx) {
+        this.sfxGain.gain.setTargetAtTime(this.sfxVolume, this.ctx.currentTime, 0.03);
+      }
+    }
+
+    setMusicVolume(norm) {
+      this.musicVolume = Math.max(0, Math.min(1, norm));
+      this.setGameplayIntensity(this.isPlayingIntensity);
+    }
+
+    _syncMasterGain() {
+      if (this.masterGain && this.ctx) {
+        const target = this.muted ? 0 : 0.42 * this.masterVolume;
+        this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.04);
+      }
+    }
+
     setGameplayIntensity(isPlaying) {
+      this.isPlayingIntensity = isPlaying;
       if (!this.ambienceGain || !this.ctx) return;
-      const target = isPlaying ? 0.18 : 0.09;
-      this.ambienceGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.25);
+      const base = isPlaying ? 0.18 : 0.09;
+      this.ambienceGain.gain.setTargetAtTime(base * this.musicVolume, this.ctx.currentTime, 0.25);
     }
 
     _createNoiseBuffer() {
@@ -176,7 +210,7 @@
       if (!this.ctx || !this.noiseBuffer) return;
 
       this.ambienceGain = this.ctx.createGain();
-      this.ambienceGain.gain.value = 0.09;
+      this.ambienceGain.gain.value = (this.isPlayingIntensity ? 0.18 : 0.09) * this.musicVolume;
       this.ambienceGain.connect(this.masterGain);
 
       // Filtered arctic wind loop
@@ -228,7 +262,7 @@
       gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.sfxGain || this.masterGain);
       osc.start(now);
       osc.stop(now + duration + 0.02);
     }
@@ -310,7 +344,42 @@
         movedThisFrame: false,
       };
 
+      this.touch = {
+        left: false,
+        right: false,
+        rotCcw: false,
+        rotCw: false,
+        expose: false,
+      };
+
       this._bindEvents();
+    }
+
+    setTouchControl(action, isPressed) {
+      if (this.onUserGesture) this.onUserGesture();
+      if (action === "jump") {
+        if (isPressed) {
+          if (!this.keysDown.has("Space")) {
+            this.keysPressed.add("Space");
+          }
+          this.keysDown.add("Space");
+        } else {
+          this.keysDown.delete("Space");
+          this.keysReleased.add("Space");
+        }
+        return;
+      }
+      if (Object.prototype.hasOwnProperty.call(this.touch, action)) {
+        this.touch[action] = Boolean(isPressed);
+      }
+    }
+
+    clearTouchControls() {
+      this.touch.left = false;
+      this.touch.right = false;
+      this.touch.rotCcw = false;
+      this.touch.rotCw = false;
+      this.touch.expose = false;
     }
 
     _bindEvents() {
@@ -420,14 +489,14 @@
     }
 
     getHorizontalAxis() {
-      const left = this.isDown("KeyA") || this.isDown("ArrowLeft") ? 1 : 0;
-      const right = this.isDown("KeyD") || this.isDown("ArrowRight") ? 1 : 0;
+      const left = this.isDown("KeyA") || this.isDown("ArrowLeft") || this.touch.left ? 1 : 0;
+      const right = this.isDown("KeyD") || this.isDown("ArrowRight") || this.touch.right ? 1 : 0;
       return right - left;
     }
 
     getApertureAxis() {
-      const ccw = this.isDown("KeyQ") ? 1 : 0;
-      const cw = this.isDown("KeyE") ? 1 : 0;
+      const ccw = this.isDown("KeyQ") || this.touch.rotCcw ? 1 : 0;
+      const cw = this.isDown("KeyE") || this.touch.rotCw ? 1 : 0;
       return cw - ccw;
     }
 
@@ -645,8 +714,10 @@
       ctx.textAlign = "left";
     }
 
-    renderScreenSnow(ctx) {
-      for (const flake of this.snowflakes) {
+    renderScreenSnow(ctx, quality = "high") {
+      const step = quality === "balanced" ? 2 : 1;
+      for (let i = 0; i < this.snowflakes.length; i += step) {
+        const flake = this.snowflakes[i];
         ctx.fillStyle = `rgba(220, 248, 255, ${flake.alpha.toFixed(2)})`;
         ctx.fillRect(Math.round(flake.x), Math.round(flake.y), flake.size, flake.size);
       }
@@ -693,7 +764,7 @@
       return peaks;
     }
 
-    renderBackground(ctx, cameraX, time, theme = "ridge") {
+    renderBackground(ctx, cameraX, time, theme = "ridge", quality = "high") {
       const isIcefield = theme === "icefield";
 
       const skyGrad = ctx.createLinearGradient(0, 0, 0, CONFIG.HEIGHT);
@@ -720,7 +791,7 @@
         ctx.fillRect(sx, star.y, star.size, star.size);
       }
 
-      this._renderAurora(ctx, cameraX, time, isIcefield);
+      this._renderAurora(ctx, cameraX, time, isIcefield, quality);
 
       if (isIcefield) {
         this._renderRidge(ctx, this.alpinePeaks, cameraX * 0.12, "#091936", "#1a3c6e");
@@ -733,13 +804,14 @@
       }
     }
 
-    _renderAurora(ctx, cameraX, time, isIcefield) {
+    _renderAurora(ctx, cameraX, time, isIcefield, quality = "high") {
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      const bandCount = isIcefield ? 4 : 3;
+      const bandCount = isIcefield ? (quality === "balanced" ? 2 : 4) : (quality === "balanced" ? 2 : 3);
+      const colWidth = quality === "balanced" ? 16 : 6;
       for (let b = 0; b < bandCount; b++) {
         const baseY = (isIcefield ? 34 : 46) + b * 20;
-        for (let x = 0; x < CONFIG.WIDTH; x += 6) {
+        for (let x = 0; x < CONFIG.WIDTH; x += colWidth) {
           const wave =
             Math.sin(x * 0.015 + time * (0.45 + b * 0.1) + cameraX * 0.002 + b) * 14 +
             Math.cos(x * 0.032 - time * 0.3 + b * 2) * 7;
@@ -757,7 +829,7 @@
                 ? `rgba(60, 215, 255, ${alpha})`
                 : `rgba(105, 245, 228, ${alpha})`;
           }
-          ctx.fillRect(x, y, 6, Math.max(8, Math.round(height)));
+          ctx.fillRect(x, y, colWidth, Math.max(8, Math.round(height)));
         }
       }
       ctx.restore();
@@ -1307,7 +1379,7 @@
         this.fToggled = !this.fToggled;
       }
 
-      const wantsLight = this.fToggled || input.mouse.isDown;
+      const wantsLight = this.fToggled || input.mouse.isDown || input.touch.expose;
       if (wantsLight && this.exposureRemaining > 0) {
         this.lightActive = true;
         this.exposureRemaining = Math.max(0, this.exposureRemaining - dt);
@@ -2363,17 +2435,32 @@
       this.ctx.imageSmoothingEnabled = false;
 
       this.ui = {
+        stageContainer: document.getElementById("stage-container"),
         hud: document.getElementById("hud"),
         hudLevel: document.getElementById("hud-level"),
+        hudPlayerStatus: document.getElementById("hud-player-status"),
         hudExposure: document.getElementById("hud-exposure"),
+        hudExposureBar: document.getElementById("hud-exposure-bar"),
         hudAlignment: document.getElementById("hud-alignment"),
         hudSilhouettes: document.getElementById("hud-silhouettes"),
+        hudSilhouetteBar: document.getElementById("hud-silhouette-bar"),
         hudShadowBox: document.getElementById("hud-shadow-box"),
         hudShadow: document.getElementById("hud-shadow"),
         hudTimer: document.getElementById("hud-timer"),
         hudObjective: document.getElementById("hud-objective"),
+        hudFeedback: document.getElementById("hud-feedback"),
+        hudFeedbackText: document.getElementById("hud-feedback-text"),
+        touchControls: document.getElementById("touch-controls"),
+        touchLeft: document.getElementById("touch-left"),
+        touchRight: document.getElementById("touch-right"),
+        touchJump: document.getElementById("touch-jump"),
+        touchRotCcw: document.getElementById("touch-rot-ccw"),
+        touchRotCw: document.getElementById("touch-rot-cw"),
+        touchExpose: document.getElementById("touch-expose"),
         menuOverlay: document.getElementById("menu-overlay"),
+        levelSelectOverlay: document.getElementById("level-select-overlay"),
         instructionsOverlay: document.getElementById("instructions-overlay"),
+        settingsOverlay: document.getElementById("settings-overlay"),
         levelIntroOverlay: document.getElementById("level-intro-overlay"),
         levelIntroEyebrow: document.getElementById("level-intro-eyebrow"),
         levelIntroTitle: document.getElementById("level-intro-title"),
@@ -2394,16 +2481,35 @@
         finalSilhouettes: document.getElementById("final-silhouettes"),
         finalExposure: document.getElementById("final-exposure"),
         btnStart: document.getElementById("btn-start"),
-        btnStartL2: document.getElementById("btn-start-l2"),
+        btnLevelSelect: document.getElementById("btn-level-select"),
         btnInstructions: document.getElementById("btn-instructions"),
+        btnSettings: document.getElementById("btn-settings"),
+        btnMenuAudio: document.getElementById("btn-menu-audio"),
+        menuAudioLabel: document.getElementById("menu-audio-label"),
+        btnMenuFullscreen: document.getElementById("btn-menu-fullscreen"),
+        menuFullscreenLabel: document.getElementById("menu-fullscreen-label"),
+        btnLevel1: document.getElementById("btn-level-1"),
+        btnLevel2: document.getElementById("btn-level-2"),
+        btnLevelSelectBack: document.getElementById("btn-level-select-back"),
         btnInstructionsBack: document.getElementById("btn-instructions-back"),
         btnInstructionsStart: document.getElementById("btn-instructions-start"),
+        sliderMasterVol: document.getElementById("slider-master-vol"),
+        valMasterVol: document.getElementById("val-master-vol"),
+        sliderSfxVol: document.getElementById("slider-sfx-vol"),
+        valSfxVol: document.getElementById("val-sfx-vol"),
+        sliderMusicVol: document.getElementById("slider-music-vol"),
+        valMusicVol: document.getElementById("val-music-vol"),
+        btnQualityHigh: document.getElementById("btn-quality-high"),
+        btnQualityBalanced: document.getElementById("btn-quality-balanced"),
+        btnSettingsFullscreen: document.getElementById("btn-settings-fullscreen"),
+        btnSettingsBack: document.getElementById("btn-settings-back"),
         btnIntroMenu: document.getElementById("btn-intro-menu"),
         btnIntroBegin: document.getElementById("btn-intro-begin"),
         btnHudAudio: document.getElementById("btn-hud-audio"),
         btnHudPause: document.getElementById("btn-hud-pause"),
         btnResume: document.getElementById("btn-resume"),
         btnRestart: document.getElementById("btn-restart"),
+        btnPauseSettings: document.getElementById("btn-pause-settings"),
         btnMainMenu: document.getElementById("btn-main-menu"),
         btnFailRetry: document.getElementById("btn-fail-retry"),
         btnFailMenu: document.getElementById("btn-fail-menu"),
@@ -2436,6 +2542,10 @@
       this.tutorialSigns = [];
 
       this.state = GAME_STATES.MENU;
+      this.settingsReturnState = GAME_STATES.MENU;
+      this.graphicsQuality = "high";
+      this.feedbackTimer = 0;
+      this._hudCache = {};
       this.elapsedPlayTime = 0;
       this.ambientTime = 0;
       this.levelBannerTimer = 0;
@@ -2446,7 +2556,10 @@
 
       this._bindUIEvents();
       this._handleResize();
+      this._syncAudioUI();
+      this._syncFullscreenUI();
       window.addEventListener("resize", () => this._handleResize());
+      document.addEventListener("fullscreenchange", () => this._syncFullscreenUI());
 
       this.loadLevel(1);
       this.setState(GAME_STATES.MENU);
@@ -2596,22 +2709,60 @@
         fn();
       };
 
+      // Main Menu & Level Select
       this.ui.btnStart.addEventListener("click", unlockAnd(() => this.showLevelIntro(1)));
-      this.ui.btnStartL2.addEventListener("click", unlockAnd(() => this.showLevelIntro(2)));
+      this.ui.btnLevelSelect.addEventListener("click", unlockAnd(() => this.setState(GAME_STATES.LEVEL_SELECT)));
+      this.ui.btnLevel1.addEventListener("click", unlockAnd(() => this.showLevelIntro(1)));
+      this.ui.btnLevel2.addEventListener("click", unlockAnd(() => this.showLevelIntro(2)));
+      this.ui.btnLevelSelectBack.addEventListener("click", unlockAnd(() => this.setState(GAME_STATES.MENU)));
+
+      // Instructions / How To Play
       this.ui.btnInstructions.addEventListener("click", unlockAnd(() => this.setState(GAME_STATES.INSTRUCTIONS)));
       this.ui.btnInstructionsBack.addEventListener("click", unlockAnd(() => this.setState(GAME_STATES.MENU)));
       this.ui.btnInstructionsStart.addEventListener("click", unlockAnd(() => this.showLevelIntro(1)));
 
+      // Settings & Audio Controls
+      this.ui.btnSettings.addEventListener("click", unlockAnd(() => this.openSettings(GAME_STATES.MENU)));
+      this.ui.btnPauseSettings.addEventListener("click", unlockAnd(() => this.openSettings(GAME_STATES.PAUSED)));
+      this.ui.btnSettingsBack.addEventListener("click", unlockAnd(() => this.setState(this.settingsReturnState)));
+
+      this.ui.sliderMasterVol.addEventListener("input", () => {
+        this.audio.unlock();
+        const pct = Number(this.ui.sliderMasterVol.value);
+        this.ui.valMasterVol.textContent = `${pct}%`;
+        this.audio.setMasterVolume(pct / 100);
+      });
+      this.ui.sliderSfxVol.addEventListener("input", () => {
+        this.audio.unlock();
+        const pct = Number(this.ui.sliderSfxVol.value);
+        this.ui.valSfxVol.textContent = `${pct}%`;
+        this.audio.setSfxVolume(pct / 100);
+      });
+      this.ui.sliderMusicVol.addEventListener("input", () => {
+        this.audio.unlock();
+        const pct = Number(this.ui.sliderMusicVol.value);
+        this.ui.valMusicVol.textContent = `${pct}%`;
+        this.audio.setMusicVolume(pct / 100);
+      });
+
+      this.ui.btnQualityHigh.addEventListener("click", unlockAnd(() => this._setGraphicsQuality("high")));
+      this.ui.btnQualityBalanced.addEventListener("click", unlockAnd(() => this._setGraphicsQuality("balanced")));
+
+      // Audio & Fullscreen quick toggles
+      this.ui.btnHudAudio.addEventListener("click", unlockAnd(() => this._toggleMuteUI()));
+      this.ui.btnMenuAudio.addEventListener("click", unlockAnd(() => this._toggleMuteUI()));
+      this.ui.btnMenuFullscreen.addEventListener("click", unlockAnd(() => this._toggleFullscreen()));
+      this.ui.btnSettingsFullscreen.addEventListener("click", unlockAnd(() => this._toggleFullscreen()));
+
+      // Level Intro, Pause, Fail, Victory
       this.ui.btnIntroMenu.addEventListener("click", unlockAnd(() => this.returnToMenu()));
       this.ui.btnIntroBegin.addEventListener("click", unlockAnd(() => this.beginLoadedLevel()));
 
-      this.ui.btnHudAudio.addEventListener("click", unlockAnd(() => this._toggleMuteUI()));
       this.ui.btnHudPause.addEventListener("click", unlockAnd(() => {
         if (this.state === GAME_STATES.PLAYING) {
           this.setState(GAME_STATES.PAUSED);
         }
       }));
-
       this.ui.btnResume.addEventListener("click", unlockAnd(() => {
         if (this.state === GAME_STATES.PAUSED) {
           this.setState(GAME_STATES.PLAYING);
@@ -2628,11 +2779,95 @@
       this.ui.btnFinalReplayAll.addEventListener("click", unlockAnd(() => this.showLevelIntro(1)));
       this.ui.btnFinalReplayL2.addEventListener("click", unlockAnd(() => this.showLevelIntro(2)));
       this.ui.btnFinalMenu.addEventListener("click", unlockAnd(() => this.returnToMenu()));
+
+      // Touch controls binding (pointer + touch safe)
+      const bindTouchHold = (el, action) => {
+        if (!el) return;
+        const press = (ev) => {
+          ev.preventDefault();
+          el.classList.add("is-active");
+          this.input.setTouchControl(action, true);
+        };
+        const release = (ev) => {
+          if (ev) ev.preventDefault();
+          el.classList.remove("is-active");
+          this.input.setTouchControl(action, false);
+        };
+        el.addEventListener("pointerdown", press);
+        el.addEventListener("pointerup", release);
+        el.addEventListener("pointercancel", release);
+        el.addEventListener("pointerleave", release);
+      };
+
+      bindTouchHold(this.ui.touchLeft, "left");
+      bindTouchHold(this.ui.touchRight, "right");
+      bindTouchHold(this.ui.touchJump, "jump");
+      bindTouchHold(this.ui.touchRotCcw, "rotCcw");
+      bindTouchHold(this.ui.touchRotCw, "rotCw");
+      bindTouchHold(this.ui.touchExpose, "expose");
+    }
+
+    openSettings(returnState) {
+      this.settingsReturnState = returnState;
+      this.setState(GAME_STATES.SETTINGS);
+    }
+
+    _setGraphicsQuality(quality) {
+      this.graphicsQuality = quality === "balanced" ? "balanced" : "high";
+      this.ui.btnQualityHigh.classList.toggle("active", this.graphicsQuality === "high");
+      this.ui.btnQualityBalanced.classList.toggle("active", this.graphicsQuality === "balanced");
+    }
+
+    _toggleFullscreen() {
+      try {
+        if (!document.fullscreenElement) {
+          const target = this.ui.stageContainer || document.documentElement;
+          if (target && typeof target.requestFullscreen === "function") {
+            const p = target.requestFullscreen();
+            if (p && typeof p.catch === "function") p.catch(() => {});
+          }
+        } else if (typeof document.exitFullscreen === "function") {
+          const p = document.exitFullscreen();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        }
+      } catch (_err) {
+        // Ignore fullscreen blocks in embedded/headless environments
+      }
+      this._syncFullscreenUI();
+    }
+
+    _syncFullscreenUI() {
+      const active = Boolean(document.fullscreenElement);
+      if (this.ui.menuFullscreenLabel) {
+        this.ui.menuFullscreenLabel.textContent = active ? "EXIT FULLSCREEN" : "FULLSCREEN";
+      }
+      if (this.ui.btnSettingsFullscreen) {
+        this.ui.btnSettingsFullscreen.textContent = active ? "Exit Fullscreen" : "Enter Fullscreen";
+      }
     }
 
     _toggleMuteUI() {
-      const muted = this.audio.toggleMute();
+      this.audio.toggleMute();
+      this._syncAudioUI();
+    }
+
+    _syncAudioUI() {
+      const muted = this.audio.muted;
       this.ui.btnHudAudio.textContent = muted ? "SFX: OFF" : "SFX: ON";
+      if (this.ui.menuAudioLabel) {
+        this.ui.menuAudioLabel.textContent = muted ? "AUDIO: OFF" : "AUDIO: ON";
+      }
+      if (this.ui.btnMenuAudio) {
+        this.ui.btnMenuAudio.classList.toggle("is-muted", muted);
+      }
+    }
+
+    showFeedback(message, duration = 2.0) {
+      this.feedbackTimer = duration;
+      if (this.ui.hudFeedbackText && this.ui.hudFeedback) {
+        this.ui.hudFeedbackText.textContent = message;
+        this.ui.hudFeedback.classList.remove("hidden");
+      }
     }
 
     _handleResize() {
@@ -2647,7 +2882,9 @@
       this.state = nextState;
 
       this.ui.menuOverlay.classList.toggle("hidden", nextState !== GAME_STATES.MENU);
+      this.ui.levelSelectOverlay.classList.toggle("hidden", nextState !== GAME_STATES.LEVEL_SELECT);
       this.ui.instructionsOverlay.classList.toggle("hidden", nextState !== GAME_STATES.INSTRUCTIONS);
+      this.ui.settingsOverlay.classList.toggle("hidden", nextState !== GAME_STATES.SETTINGS);
       this.ui.levelIntroOverlay.classList.toggle("hidden", nextState !== GAME_STATES.LEVEL_INTRO);
       this.ui.pauseOverlay.classList.toggle("hidden", nextState !== GAME_STATES.PAUSED);
       this.ui.failOverlay.classList.toggle("hidden", nextState !== GAME_STATES.FAILED);
@@ -2659,20 +2896,32 @@
         nextState === GAME_STATES.PAUSED ||
         nextState === GAME_STATES.FAILED ||
         nextState === GAME_STATES.VICTORY ||
-        nextState === GAME_STATES.FINAL_VICTORY;
+        nextState === GAME_STATES.FINAL_VICTORY ||
+        (nextState === GAME_STATES.SETTINGS && this.settingsReturnState === GAME_STATES.PAUSED);
       this.ui.hud.classList.toggle("hidden", !showHud);
       this.ui.hud.setAttribute("aria-hidden", String(!showHud));
 
+      const showTouch = nextState === GAME_STATES.PLAYING;
+      this.ui.touchControls.classList.toggle("hidden", !showTouch);
+      this.ui.touchControls.setAttribute("aria-hidden", String(!showTouch));
+
       this.ui.menuOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.MENU));
+      this.ui.levelSelectOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.LEVEL_SELECT));
       this.ui.instructionsOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.INSTRUCTIONS));
+      this.ui.settingsOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.SETTINGS));
       this.ui.levelIntroOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.LEVEL_INTRO));
       this.ui.pauseOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.PAUSED));
       this.ui.failOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.FAILED));
       this.ui.victoryOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.VICTORY));
       this.ui.finalVictoryOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.FINAL_VICTORY));
 
+      if (nextState !== GAME_STATES.PLAYING) {
+        this.input.clearTouchControls();
+      }
+
       if (nextState === GAME_STATES.PAUSED) {
         this.aperture.closeShutter();
+        this._updateHud();
       }
 
       this.audio.setGameplayIntensity(nextState === GAME_STATES.PLAYING);
@@ -2700,6 +2949,7 @@
     beginLoadedLevel() {
       this.resetRun();
       this.transitionAlpha = 0.85;
+      this.showFeedback(`SECTOR 0${this.currentLevel} ACTIVE`, 2.2);
       this.setState(GAME_STATES.PLAYING);
     }
 
@@ -2708,6 +2958,11 @@
       this.physicsAccumulator = 0;
       this.interpAlpha = 1;
       this.levelBannerTimer = 2.4;
+      this.feedbackTimer = 0;
+      this._hudCache = {};
+      if (this.ui.hudFeedback) {
+        this.ui.hudFeedback.classList.add("hidden");
+      }
       this.player.reset();
       this.aperture.reset();
       this.shadow.reset();
@@ -2837,8 +3092,11 @@
         } else if (this.state === GAME_STATES.PAUSED) {
           this.setState(GAME_STATES.PLAYING);
           return;
-        } else if (this.state === GAME_STATES.INSTRUCTIONS) {
+        } else if (this.state === GAME_STATES.INSTRUCTIONS || this.state === GAME_STATES.LEVEL_SELECT) {
           this.setState(GAME_STATES.MENU);
+          return;
+        } else if (this.state === GAME_STATES.SETTINGS) {
+          this.setState(this.settingsReturnState);
           return;
         }
       }
@@ -2863,13 +3121,21 @@
         this.state === GAME_STATES.PAUSED ||
         this.state === GAME_STATES.FAILED ||
         this.state === GAME_STATES.VICTORY ||
-        this.state === GAME_STATES.FINAL_VICTORY
+        this.state === GAME_STATES.FINAL_VICTORY ||
+        (this.state === GAME_STATES.SETTINGS && this.settingsReturnState === GAME_STATES.PAUSED)
       ) {
         return;
       }
 
       this.ambientTime += dt;
       this.transitionAlpha = Math.max(0, this.transitionAlpha - dt * 1.9);
+
+      if (this.feedbackTimer > 0) {
+        this.feedbackTimer = Math.max(0, this.feedbackTimer - dt);
+        if (this.feedbackTimer === 0 && this.ui.hudFeedback) {
+          this.ui.hudFeedback.classList.add("hidden");
+        }
+      }
 
       if (this.state === GAME_STATES.PLAYING) {
         // Latch edge inputs before fixed-step physics so fast/slow frame rates never drop or double-fire
@@ -2934,6 +3200,12 @@
             if (justCaptured) {
               this.aperture.closeShutter();
               this.audio.playCapture();
+              const nowCaptured = this.silhouettes.filter((item) => item.captured).length;
+              if (nowCaptured === this.silhouettes.length) {
+                this.showFeedback("EXIT PORTAL UNLOCKED", 2.6);
+              } else {
+                this.showFeedback(`CHECKPOINT // SILHOUETTE ${nowCaptured}/${this.silhouettes.length}`, 2.2);
+              }
             }
           }
 
@@ -2991,15 +3263,40 @@
       }
     }
 
+    _setHudText(key, el, val) {
+      if (this._hudCache[key] !== val) {
+        this._hudCache[key] = val;
+        el.textContent = val;
+      }
+    }
+
     _updateHud() {
       const capturedCount = this.silhouettes.filter((s) => s.captured).length;
       const totalCount = this.silhouettes.length;
 
-      this.ui.hudLevel.textContent = this.levelConfig.hudLabel;
-      this.ui.hudTimer.textContent = this._formatTime(this.elapsedPlayTime);
-      this.ui.hudSilhouettes.textContent = `${capturedCount} / ${totalCount}`;
+      this._setHudText("level", this.ui.hudLevel, this.levelConfig.hudLabel);
+      this._setHudText("timer", this.ui.hudTimer, this._formatTime(this.elapsedPlayTime));
+      this._setHudText("silhouettes", this.ui.hudSilhouettes, `${capturedCount} / ${totalCount}`);
 
-      this.ui.hudExposure.textContent = `${this.aperture.exposureRemaining.toFixed(1)}s`;
+      const statusLabel = this.state === GAME_STATES.PAUSED ? "PAUSED" : this.player.animState.toUpperCase();
+      this._setHudText("playerStatus", this.ui.hudPlayerStatus, statusLabel);
+
+      const expPct = Math.max(0, Math.min(100, (this.aperture.exposureRemaining / this.aperture.exposureMax) * 100));
+      const expWidth = `${expPct.toFixed(1)}%`;
+      if (this._hudCache.expWidth !== expWidth) {
+        this._hudCache.expWidth = expWidth;
+        this.ui.hudExposureBar.style.width = expWidth;
+      }
+      this.ui.hudExposureBar.classList.toggle("fill-warning", this.aperture.exposureRemaining <= 2.0);
+
+      const silPct = totalCount > 0 ? Math.round((capturedCount / totalCount) * 100) : 0;
+      const silWidth = `${silPct}%`;
+      if (this._hudCache.silWidth !== silWidth) {
+        this._hudCache.silWidth = silWidth;
+        this.ui.hudSilhouetteBar.style.width = silWidth;
+      }
+
+      this._setHudText("exposure", this.ui.hudExposure, `${this.aperture.exposureRemaining.toFixed(1)}s`);
       this.ui.hudExposure.classList.toggle("status-warning", this.aperture.exposureRemaining <= 2.0);
       this.ui.hudExposure.classList.toggle(
         "status-aligned",
@@ -3007,55 +3304,53 @@
       );
 
       if (this.aperture.isAligned) {
-        this.ui.hudAlignment.textContent =
-          this.levelConfig.shutterTier === 2 ? "LOCKED (±9°)" : "ALIGNED";
+        this._setHudText(
+          "alignment",
+          this.ui.hudAlignment,
+          this.levelConfig.shutterTier === 2 ? "LOCKED (±9°)" : "ALIGNED"
+        );
         this.ui.hudAlignment.classList.add("status-aligned");
         this.ui.hudAlignment.classList.remove("status-warning");
       } else {
         const deg = Math.round((this.aperture.angleDiff * 180) / Math.PI);
         const sign = deg > 0 ? "+" : "";
-        this.ui.hudAlignment.textContent = `OFF ${sign}${deg}°`;
+        this._setHudText("alignment", this.ui.hudAlignment, `OFF ${sign}${deg}°`);
         this.ui.hudAlignment.classList.remove("status-aligned");
         this.ui.hudAlignment.classList.toggle("status-warning", Math.abs(deg) <= 24);
       }
 
       this.ui.hudShadowBox.classList.remove("status-warning", "status-danger");
       if (!this.shadow.active) {
-        this.ui.hudShadow.textContent = `IN ${this.shadow.timeUntilSpawn.toFixed(1)}s`;
+        this._setHudText("shadow", this.ui.hudShadow, `IN ${this.shadow.timeUntilSpawn.toFixed(1)}s`);
       } else if (this.shadow.warningLevel === "DANGER") {
-        this.ui.hudShadow.textContent = "DANGER!";
+        this._setHudText("shadow", this.ui.hudShadow, "DANGER!");
         this.ui.hudShadowBox.classList.add("status-danger");
       } else if (this.shadow.warningLevel === "APPROACHING") {
-        this.ui.hudShadow.textContent = "CLOSE!";
+        this._setHudText("shadow", this.ui.hudShadow, "CLOSE!");
         this.ui.hudShadowBox.classList.add("status-warning");
       } else {
-        this.ui.hudShadow.textContent = "ACTIVE";
+        this._setHudText("shadow", this.ui.hudShadow, "ACTIVE");
       }
 
       const nearest = this._getNearestUncapturedSilhouette();
+      let objectiveText = "";
       if (this.exitPortal && this.exitPortal.unlocked) {
-        this.ui.hudObjective.textContent =
+        objectiveText =
           this.currentLevel === 1
             ? "All silhouettes captured! Enter the glowing Exit Aperture ahead."
             : "All 3 silhouettes captured! Reach the Summit Exit Portal for Final Victory.";
       } else if (nearest && nearest.isPlayerInRange(this.player)) {
-        if (!this.aperture.isAligned) {
-          this.ui.hudObjective.textContent =
-            "Rotate aperture [Q/E or Mouse] to align with the yellow skylight marker.";
-        } else {
-          this.ui.hudObjective.textContent =
-            "Aligned! Press [F] or hold [Click] to expose and capture silhouette.";
-        }
+        objectiveText = !this.aperture.isAligned
+          ? "Rotate iris [Q/E or Mouse] to align with the yellow skylight marker."
+          : "Aligned! Press [F] or hold [Click] to expose and capture silhouette.";
       } else if (this.currentLevel === 2) {
-        this.ui.hudObjective.textContent =
-          `Capture ${totalCount - capturedCount} remaining silhouette(s). Evade moving cornices & your 3s shadow.`;
+        objectiveText = `Capture ${totalCount - capturedCount} remaining silhouette(s). Evade moving cornices & your 3s shadow.`;
       } else if (capturedCount === 0) {
-        this.ui.hudObjective.textContent =
-          "Move [A/D] & Jump [SPACE] to reach Silhouette #1. Outrun your 3s shadow.";
+        objectiveText = "Move [A/D] & Jump [SPACE] to reach Silhouette #1. Outrun your 3s shadow.";
       } else {
-        this.ui.hudObjective.textContent =
-          "Cross the bridge to Silhouette #2 while keeping ahead of your shadow.";
+        objectiveText = "Cross the bridge to Silhouette #2 while keeping ahead of your shadow.";
       }
+      this._setHudText("objective", this.ui.hudObjective, objectiveText);
     }
 
     _formatTime(seconds) {
@@ -3071,7 +3366,7 @@
 
       ctx.clearRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
 
-      this.environment.renderBackground(ctx, camX, this.ambientTime, this.levelConfig.theme);
+      this.environment.renderBackground(ctx, camX, this.ambientTime, this.levelConfig.theme, this.graphicsQuality);
       this._renderTutorialSigns(ctx, camX);
 
       for (const beacon of this.beacons) {
@@ -3120,7 +3415,7 @@
         this._renderCursorGlow(ctx, this.input.mouse.x, this.input.mouse.y);
       }
 
-      this.particles.renderScreenSnow(ctx);
+      this.particles.renderScreenSnow(ctx, this.graphicsQuality);
       this.environment.renderForegroundMist(ctx, this.ambientTime, this.levelConfig.theme);
 
       if (this.state === GAME_STATES.PLAYING) {

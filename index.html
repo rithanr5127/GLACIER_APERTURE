@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>G1498 – GLACIER APERTURE</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -11,141 +11,296 @@
     <div id="stage-container">
       <canvas id="game-canvas" width="640" height="360" aria-label="Glacier Aperture Game Canvas"></canvas>
 
-      <!-- In-Game HUD -->
+      <!-- Minimal Translucent In-Game HUD -->
       <header id="hud" class="hud hidden" aria-hidden="true">
         <div class="hud-top-row">
-          <div class="hud-left">
-            <div class="hud-badge">
-              <span class="hud-dot" aria-hidden="true"></span>
-              <span class="hud-title" id="hud-level">LEVEL 1 // TUTORIAL</span>
+          <div class="hud-cluster hud-left">
+            <div class="hud-pill hud-level-pill">
+              <span class="hud-pulse-dot" aria-hidden="true"></span>
+              <span class="hud-level-text" id="hud-level">LEVEL 1 // FROZEN RIDGE</span>
             </div>
-            <div class="hud-stat">
-              <span class="hud-label">EXPOSURE</span>
-              <span class="hud-value" id="hud-exposure">6.0s</span>
+
+            <div class="hud-pill hud-stat-pill">
+              <span class="hud-icon" aria-hidden="true">&#9678;</span>
+              <span class="hud-label">STATUS</span>
+              <span class="hud-value" id="hud-player-status">IDLE</span>
             </div>
-            <div class="hud-stat">
-              <span class="hud-label">APERTURE</span>
+
+            <div class="hud-pill hud-meter-pill">
+              <div class="hud-meter-header">
+                <span class="hud-label">EXPOSURE</span>
+                <span class="hud-value" id="hud-exposure">6.5s</span>
+              </div>
+              <div class="hud-progress-track">
+                <div class="hud-progress-fill" id="hud-exposure-bar"></div>
+              </div>
+            </div>
+
+            <div class="hud-pill hud-stat-pill">
+              <span class="hud-label">IRIS</span>
               <span class="hud-value" id="hud-alignment">OFF-AXIS</span>
             </div>
           </div>
 
-          <div class="hud-right">
-            <div class="hud-stat">
-              <span class="hud-label">SILHOUETTES</span>
-              <span class="hud-value" id="hud-silhouettes">0 / 2</span>
+          <div class="hud-cluster hud-right">
+            <div class="hud-pill hud-meter-pill">
+              <div class="hud-meter-header">
+                <span class="hud-label">SILHOUETTES</span>
+                <span class="hud-value" id="hud-silhouettes">0 / 2</span>
+              </div>
+              <div class="hud-progress-track">
+                <div class="hud-progress-fill fill-emerald" id="hud-silhouette-bar"></div>
+              </div>
             </div>
-            <div class="hud-stat" id="hud-shadow-box">
+
+            <div class="hud-pill hud-stat-pill" id="hud-shadow-box">
               <span class="hud-label">SHADOW</span>
-              <span class="hud-value" id="hud-shadow">FORMING</span>
+              <span class="hud-value" id="hud-shadow">IN 3.0s</span>
             </div>
-            <div class="hud-stat">
+
+            <div class="hud-pill hud-stat-pill hud-time-pill">
               <span class="hud-label">TIME</span>
               <span class="hud-value" id="hud-timer">00:00.0</span>
             </div>
-            <button type="button" id="btn-hud-audio" class="hud-btn" title="Toggle Audio (M)">
+
+            <button type="button" id="btn-hud-audio" class="hud-icon-btn" title="Toggle Audio (M)" aria-label="Toggle Audio">
               SFX: ON
             </button>
-            <button type="button" id="btn-hud-pause" class="hud-btn" title="Pause Game (ESC)">
+            <button type="button" id="btn-hud-pause" class="hud-icon-btn" title="Pause Game (ESC)" aria-label="Pause Game">
               PAUSE
             </button>
           </div>
         </div>
 
-        <div class="hud-objective-bar">
-          <span class="hud-obj-tag">OBJECTIVE</span>
-          <span class="hud-obj-text" id="hud-objective">Move and jump to approach the first silhouette target.</span>
+        <div class="hud-bottom-strip">
+          <div class="hud-objective-pill">
+            <span class="hud-obj-tag">OBJECTIVE</span>
+            <span class="hud-obj-text" id="hud-objective">Move and jump to approach the first silhouette target.</span>
+          </div>
+          <div class="hud-feedback-pill hidden" id="hud-feedback" aria-live="polite">
+            <span class="hud-feedback-dot" aria-hidden="true"></span>
+            <span id="hud-feedback-text">CHECKPOINT REACHED</span>
+          </div>
         </div>
       </header>
 
-      <!-- Main Menu Overlay -->
-      <section id="menu-overlay" class="overlay" aria-labelledby="menu-title">
-        <div class="panel menu-panel">
-          <p class="eyebrow">PROJECT G1498 // EDITION 1.0</p>
-          <h1 id="menu-title" class="game-title">GLACIER APERTURE</h1>
-          <p class="game-subtitle">Align the mechanical iris, survive collapsing snow cornices, and outrun your 3-second shadow.</p>
+      <!-- Responsive Touch Controls (Shown on touch / small screens during active play) -->
+      <div id="touch-controls" class="touch-controls hidden" aria-hidden="true">
+        <div class="touch-group">
+          <button type="button" id="touch-left" class="touch-btn" aria-label="Move Left">&larr;</button>
+          <button type="button" id="touch-right" class="touch-btn" aria-label="Move Right">&rarr;</button>
+          <button type="button" id="touch-jump" class="touch-btn touch-btn-wide" aria-label="Jump">JUMP</button>
+        </div>
+        <div class="touch-group">
+          <button type="button" id="touch-rot-ccw" class="touch-btn" aria-label="Rotate Aperture Left">Q</button>
+          <button type="button" id="touch-rot-cw" class="touch-btn" aria-label="Rotate Aperture Right">E</button>
+          <button type="button" id="touch-expose" class="touch-btn touch-btn-accent" aria-label="Expose Light">LIGHT</button>
+        </div>
+      </div>
 
-          <div class="button-stack">
-            <div class="button-row compact-row">
-              <button type="button" id="btn-start" class="btn btn-primary">Start Level 1</button>
-              <button type="button" id="btn-start-l2" class="btn btn-secondary">Level 2: Icefield</button>
+      <!-- Redesigned Main Menu -->
+      <section id="menu-overlay" class="overlay overlay-menu" aria-labelledby="menu-title">
+        <div class="menu-topbar">
+          <span class="menu-tag">G1498 // ARCTIC OPTICS PROTOCOL</span>
+          <div class="utility-actions">
+            <button type="button" id="btn-menu-audio" class="utility-btn" title="Toggle Audio (M)">
+              <span class="utility-dot" aria-hidden="true"></span>
+              <span id="menu-audio-label">AUDIO: ON</span>
+            </button>
+            <button type="button" id="btn-menu-fullscreen" class="utility-btn" title="Toggle Fullscreen">
+              <span id="menu-fullscreen-label">FULLSCREEN</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel menu-panel">
+          <p class="eyebrow">SUB-ZERO EXPEDITION</p>
+          <h1 id="menu-title" class="game-title">GLACIER APERTURE</h1>
+          <div class="title-divider" aria-hidden="true"></div>
+          <p class="game-subtitle">
+            Calibrate the mechanical iris, capture frozen silhouettes, and outrun your three-second shadow across collapsing alpine ice.
+          </p>
+
+          <div class="menu-actions">
+            <button type="button" id="btn-start" class="btn btn-primary btn-hero">
+              <span>START GAME</span>
+              <span class="btn-sub">SECTOR 01 // FROZEN RIDGE</span>
+            </button>
+
+            <div class="menu-secondary-grid">
+              <button type="button" id="btn-level-select" class="btn btn-secondary">LEVEL SELECT</button>
+              <button type="button" id="btn-instructions" class="btn btn-secondary">HOW TO PLAY</button>
+              <button type="button" id="btn-settings" class="btn btn-secondary">SETTINGS</button>
             </div>
-            <button type="button" id="btn-instructions" class="btn btn-ghost">Instructions</button>
           </div>
 
-          <div class="controls-card" aria-label="Controls Information">
-            <h2 class="card-heading">CONTROLS</h2>
-            <ul class="controls-list">
-              <li>
-                <span class="key-group"><kbd>A</kbd> / <kbd>D</kbd> or <kbd>&larr;</kbd> / <kbd>&rarr;</kbd></span>
-                <span class="key-action">Move Left / Right</span>
-              </li>
-              <li>
-                <span class="key-group"><kbd>SPACE</kbd></span>
-                <span class="key-action">Jump</span>
-              </li>
-              <li>
-                <span class="key-group"><kbd>Q</kbd> / <kbd>E</kbd> or <kbd>MOUSE</kbd></span>
-                <span class="key-action">Rotate &amp; Align Aperture</span>
-              </li>
-              <li>
-                <span class="key-group"><kbd>F</kbd> or <kbd>HOLD CLICK</kbd></span>
-                <span class="key-action">Activate Light Exposure</span>
-              </li>
-              <li>
-                <span class="key-group"><kbd>ESC</kbd> / <kbd>R</kbd> / <kbd>M</kbd></span>
-                <span class="key-action">Pause / Restart / Mute Audio</span>
-              </li>
-            </ul>
+          <div class="menu-footer-hints" aria-label="Core Controls">
+            <span><kbd>A</kbd>/<kbd>D</kbd> Move</span>
+            <span><kbd>SPACE</kbd> Jump</span>
+            <span><kbd>Q</kbd>/<kbd>E</kbd> or <kbd>MOUSE</kbd> Iris</span>
+            <span><kbd>F</kbd>/<kbd>CLICK</kbd> Light</span>
+            <span><kbd>ESC</kbd> Pause</span>
           </div>
         </div>
       </section>
 
-      <!-- Instructions Overlay -->
-      <section id="instructions-overlay" class="overlay hidden" aria-labelledby="instructions-title" aria-hidden="true">
-        <div class="panel instructions-panel">
-          <p class="eyebrow">EXPEDITION BRIEFING</p>
-          <h2 id="instructions-title" class="panel-title">INSTRUCTIONS</h2>
+      <!-- Level Select Screen -->
+      <section id="level-select-overlay" class="overlay hidden" aria-labelledby="level-select-title" aria-hidden="true">
+        <div class="panel wide-panel">
+          <p class="eyebrow">SECTOR NAVIGATION</p>
+          <h2 id="level-select-title" class="panel-title">LEVEL SELECT</h2>
+          <p class="panel-desc">Choose a glacial sector to deploy into.</p>
 
-          <div class="instructions-body">
-            <p>
-              Traverse the frozen ledges of Level 1 and the perilous Alpine Icefield of Level 2.
-              Rotate the mechanical iris aperture to match each incoming skylight shaft, expose light to capture trapped silhouettes, and outrun your 3.0-second delayed shadow.
-            </p>
-            <div class="controls-card compact">
-              <ul class="controls-list">
-                <li>
-                  <span class="key-group"><kbd>A</kbd> <kbd>D</kbd> / <kbd>&larr;</kbd> <kbd>&rarr;</kbd> &amp; <kbd>SPACE</kbd></span>
-                  <span class="key-action">Move and jump across frozen platforms &amp; ice bridges</span>
-                </li>
-                <li>
-                  <span class="key-group"><kbd>Q</kbd> <kbd>E</kbd> or <kbd>MOUSE</kbd></span>
-                  <span class="key-action">Aim circular aperture blades toward incoming light</span>
-                </li>
-                <li>
-                  <span class="key-group"><kbd>F</kbd> or <kbd>HOLD CLICK</kbd></span>
-                  <span class="key-action">Open shutter &amp; capture aligned silhouettes (limited timer)</span>
-                </li>
-                <li>
-                  <span class="key-group">HAZARDS</span>
-                  <span class="key-action">Evade your 3.0s shadow, crevasses, &amp; collapsing Level 2 cornices</span>
-                </li>
-              </ul>
-            </div>
+          <div class="level-cards-grid">
+            <button type="button" id="btn-level-1" class="level-card">
+              <div class="level-card-top">
+                <span class="level-tag">SECTOR 01</span>
+                <span class="level-badge">TUTORIAL</span>
+              </div>
+              <h3 class="level-card-name">FROZEN RIDGE</h3>
+              <p class="level-card-copy">Learn movement, iris alignment, and delayed shadow evasion on stable ledges.</p>
+              <div class="level-card-meta">
+                <span>2 Silhouettes</span>
+                <span>6.5s Light</span>
+                <span>Cornices Off</span>
+              </div>
+            </button>
+
+            <button type="button" id="btn-level-2" class="level-card level-card-hard">
+              <div class="level-card-top">
+                <span class="level-tag">SECTOR 02</span>
+                <span class="level-badge badge-cyan">CHALLENGE</span>
+              </div>
+              <h3 class="level-card-name">ALPINE ICEFIELD</h3>
+              <p class="level-card-copy">Cross narrow ice bridges, survive moving cornices, and lock the &plusmn;9&deg; dual-ring iris.</p>
+              <div class="level-card-meta">
+                <span>3 Silhouettes</span>
+                <span>4.8s Light</span>
+                <span>Cornices Active</span>
+              </div>
+            </button>
           </div>
 
           <div class="button-row">
-            <button type="button" id="btn-instructions-back" class="btn btn-secondary">Back to Menu</button>
+            <button type="button" id="btn-level-select-back" class="btn btn-ghost">Back to Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- How To Play Screen -->
+      <section id="instructions-overlay" class="overlay hidden" aria-labelledby="instructions-title" aria-hidden="true">
+        <div class="panel wide-panel">
+          <p class="eyebrow">FIELD MANUAL</p>
+          <h2 id="instructions-title" class="panel-title">HOW TO PLAY</h2>
+          <p class="panel-desc">
+            Align your circular iris toward each incoming skylight beam, expose light to capture trapped silhouettes, and reach the unlocked exit portal before your 3.0s shadow intercepts you.
+          </p>
+
+          <div class="controls-card">
+            <ul class="controls-list">
+              <li>
+                <span class="key-group"><kbd>A</kbd> <kbd>D</kbd> or <kbd>&larr;</kbd> <kbd>&rarr;</kbd></span>
+                <span class="key-action">Move across platforms and ice bridges</span>
+              </li>
+              <li>
+                <span class="key-group"><kbd>SPACE</kbd></span>
+                <span class="key-action">Jump (hold for full arc, release early for short hop)</span>
+              </li>
+              <li>
+                <span class="key-group"><kbd>Q</kbd> / <kbd>E</kbd> or <kbd>MOUSE</kbd></span>
+                <span class="key-action">Rotate and align mechanical aperture blades</span>
+              </li>
+              <li>
+                <span class="key-group"><kbd>F</kbd> or <kbd>HOLD CLICK</kbd></span>
+                <span class="key-action">Activate light exposure when iris is aligned</span>
+              </li>
+              <li>
+                <span class="key-group"><kbd>ESC</kbd> / <kbd>R</kbd> / <kbd>M</kbd></span>
+                <span class="key-action">Pause / Quick Restart / Toggle Audio</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="button-row">
+            <button type="button" id="btn-instructions-back" class="btn btn-ghost">Back to Menu</button>
             <button type="button" id="btn-instructions-start" class="btn btn-primary">Start Level 1</button>
           </div>
         </div>
       </section>
 
-      <!-- Level Introduction Overlay (Level 1 & Level 2 Briefings) -->
+      <!-- Settings Screen -->
+      <section id="settings-overlay" class="overlay hidden" aria-labelledby="settings-title" aria-hidden="true">
+        <div class="panel wide-panel">
+          <p class="eyebrow">SYSTEM CONFIGURATION</p>
+          <h2 id="settings-title" class="panel-title">SETTINGS</h2>
+
+          <div class="settings-grid">
+            <div class="settings-card">
+              <h3 class="card-heading">AUDIO MIX</h3>
+              <label class="slider-row" for="slider-master-vol">
+                <span class="slider-meta">
+                  <span>Master Volume</span>
+                  <span class="slider-val" id="val-master-vol">100%</span>
+                </span>
+                <input type="range" id="slider-master-vol" min="0" max="100" value="100" />
+              </label>
+
+              <label class="slider-row" for="slider-sfx-vol">
+                <span class="slider-meta">
+                  <span>Sound Effects</span>
+                  <span class="slider-val" id="val-sfx-vol">100%</span>
+                </span>
+                <input type="range" id="slider-sfx-vol" min="0" max="100" value="100" />
+              </label>
+
+              <label class="slider-row" for="slider-music-vol">
+                <span class="slider-meta">
+                  <span>Arctic Ambience</span>
+                  <span class="slider-val" id="val-music-vol">100%</span>
+                </span>
+                <input type="range" id="slider-music-vol" min="0" max="100" value="100" />
+              </label>
+            </div>
+
+            <div class="settings-card">
+              <h3 class="card-heading">DISPLAY &amp; CONTROLS</h3>
+
+              <div class="setting-toggle-row">
+                <span>Graphics Quality</span>
+                <div class="segmented-group" role="group" aria-label="Graphics Quality">
+                  <button type="button" id="btn-quality-high" class="seg-btn active">HIGH</button>
+                  <button type="button" id="btn-quality-balanced" class="seg-btn">BALANCED</button>
+                </div>
+              </div>
+
+              <div class="setting-toggle-row">
+                <span>Display Mode</span>
+                <button type="button" id="btn-settings-fullscreen" class="btn btn-secondary btn-compact">
+                  Toggle Fullscreen
+                </button>
+              </div>
+
+              <div class="mini-controls-summary">
+                <span>Move: <kbd>A</kbd>/<kbd>D</kbd></span>
+                <span>Jump: <kbd>SPACE</kbd></span>
+                <span>Iris: <kbd>Q</kbd>/<kbd>E</kbd>/<kbd>MOUSE</kbd></span>
+                <span>Light: <kbd>F</kbd>/<kbd>CLICK</kbd></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="button-row">
+            <button type="button" id="btn-settings-back" class="btn btn-primary">Back</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Level Introduction Overlay -->
       <section id="level-intro-overlay" class="overlay hidden" aria-labelledby="level-intro-title" aria-hidden="true">
         <div class="panel intro-panel">
-          <p class="eyebrow" id="level-intro-eyebrow">SECTOR 01 // BRIEFING</p>
+          <p class="eyebrow" id="level-intro-eyebrow">SECTOR 01 // INTRODUCTION</p>
           <h2 id="level-intro-title" class="panel-title">FROZEN RIDGE</h2>
-          <p class="pause-note" id="level-intro-desc">
+          <p class="panel-desc" id="level-intro-desc">
             Master movement, aperture alignment, and light exposure while staying ahead of your 3-second shadow.
           </p>
 
@@ -164,34 +319,35 @@
             </div>
           </div>
 
-          <div class="button-row" style="margin-top: 18px;">
+          <div class="button-row">
             <button type="button" id="btn-intro-menu" class="btn btn-ghost">Main Menu</button>
             <button type="button" id="btn-intro-begin" class="btn btn-primary">Begin Sector [ENTER]</button>
           </div>
         </div>
       </section>
 
-      <!-- Pause Overlay -->
+      <!-- Pause Menu -->
       <section id="pause-overlay" class="overlay hidden" aria-labelledby="pause-title" aria-hidden="true">
-        <div class="panel pause-panel">
-          <p class="eyebrow">SYSTEM SUSPENDED</p>
+        <div class="panel compact-panel">
+          <p class="eyebrow">SIMULATION SUSPENDED</p>
           <h2 id="pause-title" class="panel-title">PAUSED</h2>
-          <p class="pause-note">Aperture lock and shadow trace suspended.</p>
+          <p class="panel-desc">Timers, hazards, and shadow pursuit are halted.</p>
 
           <div class="button-stack">
-            <button type="button" id="btn-resume" class="btn btn-primary">Resume</button>
+            <button type="button" id="btn-resume" class="btn btn-primary">Resume Game</button>
             <button type="button" id="btn-restart" class="btn btn-secondary">Restart Level</button>
+            <button type="button" id="btn-pause-settings" class="btn btn-secondary">Settings</button>
             <button type="button" id="btn-main-menu" class="btn btn-ghost">Main Menu</button>
           </div>
         </div>
       </section>
 
-      <!-- Level Failed Overlay (Shadow Catch / Crevasse Fall / Exposure Depleted) -->
+      <!-- Game Over Screen -->
       <section id="fail-overlay" class="overlay hidden" aria-labelledby="fail-title" aria-hidden="true">
-        <div class="panel pause-panel fail-panel">
-          <p class="eyebrow danger-text" id="fail-eyebrow">HAZARD TRIGGERED</p>
+        <div class="panel compact-panel fail-panel">
+          <p class="eyebrow danger-text">EXPEDITION TERMINATED</p>
           <h2 id="fail-title" class="panel-title danger-title">SIGNAL LOST</h2>
-          <p class="pause-note" id="fail-reason">Your delayed shadow intercepted you on the ridge.</p>
+          <p class="panel-desc" id="fail-reason">Your delayed shadow intercepted you on the ridge.</p>
 
           <div class="button-stack">
             <button type="button" id="btn-fail-retry" class="btn btn-primary">Retry Level [R]</button>
@@ -200,12 +356,12 @@
         </div>
       </section>
 
-      <!-- Level Completion Overlay (Level 1 -> Level 2) -->
+      <!-- Level Completed Screen (Level 1 -> Level 2) -->
       <section id="victory-overlay" class="overlay hidden" aria-labelledby="victory-title" aria-hidden="true">
         <div class="panel victory-panel">
           <p class="eyebrow" id="victory-eyebrow">SECTOR 01 // APERTURE STABILIZED</p>
           <h2 id="victory-title" class="panel-title">LEVEL 1 COMPLETE</h2>
-          <p class="pause-note" id="victory-note">All silhouettes captured. Proceed deeper into the Alpine Icefield.</p>
+          <p class="panel-desc" id="victory-note">All silhouettes captured. Proceed deeper into the Alpine Icefield.</p>
 
           <div class="results-grid">
             <div class="result-cell">
@@ -222,8 +378,8 @@
             </div>
           </div>
 
-          <div class="button-stack" style="margin-top: 14px; margin-bottom: 0;">
-            <button type="button" id="btn-next-level" class="btn btn-primary">Enter Level 2: Alpine Icefield</button>
+          <div class="button-stack">
+            <button type="button" id="btn-next-level" class="btn btn-primary">Continue to Level 2</button>
             <div class="button-row compact-row">
               <button type="button" id="btn-victory-replay" class="btn btn-secondary">Replay Level</button>
               <button type="button" id="btn-victory-menu" class="btn btn-ghost">Main Menu</button>
@@ -232,12 +388,14 @@
         </div>
       </section>
 
-      <!-- Final Victory Overlay (After Level 2) -->
+      <!-- Final Victory Screen -->
       <section id="final-victory-overlay" class="overlay hidden" aria-labelledby="final-victory-title" aria-hidden="true">
-        <div class="panel victory-panel final-victory-panel">
+        <div class="panel wide-panel victory-panel final-victory-panel">
           <p class="eyebrow">PROJECT G1498 // EXPEDITION COMPLETE</p>
-          <h2 id="final-victory-title" class="panel-title final-title">FINAL VICTORY</h2>
-          <p class="pause-note">You conquered the Alpine Icefield, evaded your shadow, and stabilized every Glacier Aperture.</p>
+          <h2 id="final-victory-title" class="panel-title final-title">GLACIER APERTURE COMPLETE</h2>
+          <p class="panel-desc">
+            Every sector stabilized. You mastered the dual-ring iris, survived collapsing snow cornices, and outran your shadow.
+          </p>
 
           <div class="results-grid">
             <div class="result-cell">
@@ -255,7 +413,7 @@
           </div>
 
           <div class="button-row">
-            <button type="button" id="btn-final-replay-all" class="btn btn-primary">Play From Level 1</button>
+            <button type="button" id="btn-final-replay-all" class="btn btn-primary">Restart Expedition</button>
             <button type="button" id="btn-final-replay-l2" class="btn btn-secondary">Replay Level 2</button>
             <button type="button" id="btn-final-menu" class="btn btn-ghost">Main Menu</button>
           </div>
