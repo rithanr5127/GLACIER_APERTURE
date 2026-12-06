@@ -2213,44 +2213,123 @@
    */
   class ShadowSystem {
     constructor() {
-      this.reset();
+      this.reset(null);
     }
 
-    reset() {
+    reset(player = null) {
       this.history = [];
       this.trailGhosts = [];
       this.ghostTimer = 0;
       this.active = false;
-      this.x = 0;
-      this.y = 0;
-      this.prevX = 0;
-      this.prevY = 0;
-      this.facing = 1;
-      this.animState = "idle";
-      this.animTimer = 0;
+      this.paused = false;
+      this.x = player ? player.x : 0;
+      this.y = player ? player.y : 0;
+      this.prevX = this.x;
+      this.prevY = this.y;
+      this.vx = player ? player.vx || 0 : 0;
+      this.vy = player ? player.vy || 0 : 0;
+      this.facing = player ? player.facing : 1;
+      this.animState = player ? player.animState : "idle";
+      this.animTimer = player ? player.animTimer : 0;
       this.width = 14;
       this.height = 24;
       this.distanceToPlayer = Infinity;
       this.warningLevel = "FORMING";
       this.timeUntilSpawn = CONFIG.SHADOW_DELAY;
+      this.sampledTimestamp = 0;
+      this.measuredDelay = 0;
+
+      if (player) {
+        this.history.push({
+          t: 0,
+          x: player.x,
+          y: player.y,
+          vx: player.vx || 0,
+          vy: player.vy || 0,
+          facing: player.facing,
+          animState: player.animState,
+          animTimer: player.animTimer,
+        });
+      }
+    }
+
+    setPaused(paused) {
+      this.paused = Boolean(paused);
+    }
+
+    _sampleHistoryAt(targetTime) {
+      const len = this.history.length;
+      if (len === 0) return null;
+      if (targetTime <= this.history[0].t || len === 1) {
+        return { prev: this.history[0], next: this.history[0], alpha: 0 };
+      }
+      const last = this.history[len - 1];
+      if (targetTime >= last.t) {
+        return { prev: last, next: last, alpha: 0 };
+      }
+
+      // Binary search for exact bracketing timestamps [lo, lo + 1]
+      let lo = 0;
+      let hi = len - 2;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (this.history[mid].t <= targetTime) {
+          if (this.history[mid + 1].t >= targetTime) {
+            const prev = this.history[mid];
+            const next = this.history[mid + 1];
+            const span = next.t - prev.t;
+            const alpha = span > 1e-6 ? Math.max(0, Math.min(1, (targetTime - prev.t) / span)) : 0;
+            return { prev, next, alpha };
+          }
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      return { prev: last, next: last, alpha: 0 };
     }
 
     update(dt, elapsedTime, player) {
+      if (this.paused || dt <= 0) return;
+
       const hadHistory = this.history.length > 0;
       this.prevX = this.x;
       this.prevY = this.y;
 
-      this.history.push({
+      if (!hadHistory && elapsedTime > 0) {
+        this.history.push({
+          t: 0,
+          x: player.x,
+          y: player.y,
+          vx: player.vx || 0,
+          vy: player.vy || 0,
+          facing: player.facing,
+          animState: player.animState,
+          animTimer: player.animTimer,
+        });
+      }
+
+      const sample = {
         t: elapsedTime,
         x: player.x,
         y: player.y,
+        vx: player.vx || 0,
+        vy: player.vy || 0,
         facing: player.facing,
         animState: player.animState,
         animTimer: player.animTimer,
-      });
+      };
+      const lastEntry = this.history[this.history.length - 1];
+      if (lastEntry && Math.abs(elapsedTime - lastEntry.t) <= 1e-7) {
+        this.history[this.history.length - 1] = sample;
+      } else if (!lastEntry || elapsedTime > lastEntry.t) {
+        this.history.push(sample);
+      }
 
-      const pruneBefore = elapsedTime - (CONFIG.SHADOW_DELAY + 1.5);
-      while (this.history.length > 2 && this.history[1].t < pruneBefore) {
+      const targetTime = Math.max(0, elapsedTime - CONFIG.SHADOW_DELAY);
+      // Never prune past targetTime so historical bracket stays intact without jumps
+      const pruneBefore = targetTime - 0.75;
+      while (this.history.length > 2 && this.history[1].t <= pruneBefore) {
         this.history.shift();
       }
 
@@ -2259,45 +2338,49 @@
         this.timeUntilSpawn = Math.max(0, CONFIG.SHADOW_DELAY - elapsedTime);
         this.warningLevel = "FORMING";
         this.distanceToPlayer = Infinity;
-        if (this.history.length > 0) {
-          this.x = this.history[0].x;
-          this.y = this.history[0].y;
-          if (!hadHistory) {
-            this.prevX = this.x;
-            this.prevY = this.y;
-          }
+        this.sampledTimestamp = this.history[0].t;
+        this.measuredDelay = elapsedTime;
+        this.x = this.history[0].x;
+        this.y = this.history[0].y;
+        this.facing = this.history[0].facing;
+        this.animState = this.history[0].animState;
+        this.animTimer = this.history[0].animTimer;
+        if (!hadHistory) {
+          this.prevX = this.x;
+          this.prevY = this.y;
         }
         return;
       }
 
       this.active = true;
       this.timeUntilSpawn = 0;
-      const targetTime = elapsedTime - CONFIG.SHADOW_DELAY;
 
-      let prev = this.history[0];
-      let next = this.history[this.history.length - 1];
-      for (let i = 0; i < this.history.length - 1; i++) {
-        if (this.history[i].t <= targetTime && this.history[i + 1].t >= targetTime) {
-          prev = this.history[i];
-          next = this.history[i + 1];
-          break;
-        }
+      const sampled = this._sampleHistoryAt(targetTime);
+      if (sampled) {
+        const { prev, next, alpha } = sampled;
+        this.sampledTimestamp = prev.t + (next.t - prev.t) * alpha;
+        this.measuredDelay = elapsedTime - this.sampledTimestamp;
+        this.x = prev.x + (next.x - prev.x) * alpha;
+        this.y = prev.y + (next.y - prev.y) * alpha;
+        this.vx = prev.vx + (next.vx - prev.vx) * alpha;
+        this.vy = prev.vy + (next.vy - prev.vy) * alpha;
+        this.facing = alpha > 0.5 ? next.facing : prev.facing;
+        this.animState = alpha > 0.5 ? next.animState : prev.animState;
+        this.animTimer = prev.animTimer + (next.animTimer - prev.animTimer) * alpha;
       }
 
-      const span = next.t - prev.t;
-      const alpha = span > 0.0001 ? Math.max(0, Math.min(1, (targetTime - prev.t) / span)) : 0;
-      this.x = prev.x + (next.x - prev.x) * alpha;
-      this.y = prev.y + (next.y - prev.y) * alpha;
-      this.facing = alpha > 0.5 ? next.facing : prev.facing;
-      this.animState = alpha > 0.5 ? next.animState : prev.animState;
-      this.animTimer = prev.animTimer + (next.animTimer - prev.animTimer) * alpha;
-
-      // Record dark afterimages behind the active shadow
+      // Record dark spectral afterimages behind the active shadow
       this.ghostTimer += dt;
-      if (this.ghostTimer >= 0.07) {
+      if (this.ghostTimer >= 0.065) {
         this.ghostTimer = 0;
-        this.trailGhosts.push({ x: this.x, y: this.y, life: 0.28, maxLife: 0.28 });
-        if (this.trailGhosts.length > 5) {
+        this.trailGhosts.push({
+          x: this.x,
+          y: this.y,
+          facing: this.facing,
+          life: 0.32,
+          maxLife: 0.32,
+        });
+        if (this.trailGhosts.length > 6) {
           this.trailGhosts.shift();
         }
       }
@@ -2324,14 +2407,20 @@
     }
 
     checkCollision(player) {
-      if (!this.active) return false;
-      const pad = 2;
-      return (
+      if (!this.active || this.paused) return false;
+      const pad = 2.5;
+      const aabbOverlap =
         player.x + pad < this.x + this.width - pad &&
         player.x + player.width - pad > this.x + pad &&
         player.y + pad < this.y + this.height - pad &&
-        player.y + player.height - pad > this.y + pad
-      );
+        player.y + player.height - pad > this.y + pad;
+      if (aabbOverlap) return true;
+
+      const pcx = player.x + player.width * 0.5;
+      const pcy = player.y + player.height * 0.5;
+      const scx = this.x + this.width * 0.5;
+      const scy = this.y + this.height * 0.5;
+      return Math.hypot(pcx - scx, pcy - scy) <= 9.5;
     }
 
     render(ctx, cameraX, time, interpAlpha = 1) {
@@ -2343,40 +2432,55 @@
 
       if (!this.active) {
         if (drawX < -32 || drawX > CONFIG.WIDTH + 32) return;
-        const progress = 1 - this.timeUntilSpawn / CONFIG.SHADOW_DELAY;
+        const progress = Math.max(0, Math.min(1, 1 - this.timeUntilSpawn / CONFIG.SHADOW_DELAY));
+        const pulse = 0.65 + 0.35 * Math.sin(time * 9);
         ctx.save();
-        ctx.strokeStyle = "rgba(255, 92, 130, 0.65)";
+        ctx.strokeStyle = `rgba(255, 92, 130, ${(0.55 + 0.3 * progress).toFixed(2)})`;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.arc(centerX, drawY + 12, 11, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * progress);
         ctx.stroke();
 
-        ctx.fillStyle = "rgba(20, 12, 38, 0.55)";
+        // Swirling convergence wisps as 3.0s spawn approaches
+        const wispR = Math.max(2, (1 - progress) * 14);
+        for (let k = 0; k < 3; k++) {
+          const wa = time * 4 + (k * Math.PI * 2) / 3;
+          const wx = centerX + Math.cos(wa) * wispR;
+          const wy = drawY + 12 + Math.sin(wa) * wispR;
+          ctx.fillStyle = `rgba(255, 92, 130, ${(0.5 * pulse).toFixed(2)})`;
+          ctx.fillRect(Math.round(wx - 1), Math.round(wy - 1), 2, 2);
+        }
+
+        ctx.fillStyle = `rgba(20, 12, 38, ${(0.35 + 0.45 * progress).toFixed(2)})`;
         ctx.fillRect(centerX - 4, drawY + 6, 8, 12);
         ctx.restore();
         return;
       }
 
-      // Render fading afterimage ghosts
+      // Render fading afterimage ghosts with atmospheric drift
       for (const ghost of this.trailGhosts) {
         const gx = Math.round(ghost.x - cameraX);
         if (gx < -24 || gx > CONFIG.WIDTH + 24) continue;
-        const ga = (ghost.life / ghost.maxLife) * 0.3;
-        ctx.fillStyle = `rgba(120, 28, 72, ${ga.toFixed(2)})`;
+        const t = ghost.life / ghost.maxLife;
+        const ga = t * 0.34;
+        ctx.fillStyle = `rgba(140, 28, 82, ${ga.toFixed(2)})`;
         ctx.fillRect(gx + 2, Math.round(ghost.y) + 2, 10, 20);
+        ctx.fillStyle = `rgba(255, 79, 123, ${(ga * 0.55).toFixed(2)})`;
+        ctx.fillRect(gx + 4, Math.round(ghost.y) + 4, 6, 4);
       }
 
       if (drawX < -40 || drawX > CONFIG.WIDTH + 40) return;
 
+      const auraPulse = this.warningLevel === "DANGER" ? 0.78 + 0.22 * Math.sin(time * 14) : 1;
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      const auraGrad = ctx.createRadialGradient(centerX, drawY + 11, 2, centerX, drawY + 11, 22);
-      auraGrad.addColorStop(0, "rgba(255, 70, 115, 0.36)");
+      const auraGrad = ctx.createRadialGradient(centerX, drawY + 11, 2, centerX, drawY + 11, 23);
+      auraGrad.addColorStop(0, `rgba(255, 70, 115, ${(0.38 * auraPulse).toFixed(2)})`);
       auraGrad.addColorStop(0.6, "rgba(130, 40, 180, 0.16)");
       auraGrad.addColorStop(1, "rgba(130, 40, 180, 0)");
       ctx.fillStyle = auraGrad;
       ctx.beginPath();
-      ctx.arc(centerX, drawY + 11, 22, 0, Math.PI * 2);
+      ctx.arc(centerX, drawY + 11, 23, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
@@ -2387,6 +2491,7 @@
           : this.animState === "run"
             ? (runCycle % 2 === 1 ? -1 : 0)
             : 0;
+      const airborne = this.animState === "jump" || this.animState === "fall";
 
       ctx.save();
       ctx.translate(centerX, drawY + this.height);
@@ -2394,14 +2499,32 @@
 
       const top = -this.height + bobY;
 
-      const scarfWave = Math.round(Math.sin(this.animTimer * 12) * 1.5);
+      // Multi-ribbon flowing shadow mantle reacting to movement & air state
+      const speedFactor = Math.min(1, Math.abs(this.vx) / CONFIG.MOVE_SPEED);
+      const scarfLift = this.animState === "fall" ? -2 : this.animState === "jump" ? 2 : 0;
+      const scarfWave = Math.round(Math.sin(this.animTimer * 12 + time * 4) * (1.2 + speedFactor));
+      const trailWave = Math.round(Math.cos(this.animTimer * 12 + time * 4 - 0.8) * (1.4 + speedFactor));
       ctx.fillStyle = "#6c1d45";
-      ctx.fillRect(-9, top + 8, 5, 3);
-      ctx.fillRect(-12, top + 9 + scarfWave, 4, 2);
+      ctx.fillRect(-9, top + 8 + scarfLift, 5, 3);
+      ctx.fillStyle = "#a32860";
+      ctx.fillRect(-13, top + 9 + scarfLift + scarfWave, 5, 2);
+      ctx.fillRect(-16, top + 9 + scarfLift + trailWave, 4, 2);
 
+      // Mirrored shadow legs reflecting run cycle and airborne jump tuck
       ctx.fillStyle = "#080614";
-      ctx.fillRect(-4, -6, 3, 6);
-      ctx.fillRect(1, -6, 3, 6);
+      if (this.animState === "run") {
+        const lOff = runCycle === 0 ? -2 : runCycle === 2 ? 2 : 0;
+        const rOff = -lOff;
+        ctx.fillRect(-4 + lOff, -6, 3, 6);
+        ctx.fillRect(1 + rOff, -6, 3, 6);
+      } else if (airborne) {
+        ctx.fillRect(-4, -8, 3, 5);
+        ctx.fillRect(1, -7, 3, 4);
+      } else {
+        ctx.fillRect(-4, -6, 3, 6);
+        ctx.fillRect(1, -6, 3, 6);
+      }
+
       ctx.fillRect(-5, top + 8, 10, 10);
       ctx.fillRect(-5, top, 10, 9);
 
@@ -2412,27 +2535,42 @@
       ctx.fillRect(2, top + 3, 2, 1);
 
       ctx.restore();
+
+      if (this.warningLevel === "DANGER") {
+        const blink = 0.65 + 0.35 * Math.sin(time * 16);
+        ctx.fillStyle = `rgba(255, 92, 130, ${blink.toFixed(2)})`;
+        ctx.fillRect(centerX - 3, drawY - 8, 6, 2);
+        ctx.fillRect(centerX - 1, drawY - 6, 2, 2);
+      }
     }
 
-    renderProximityWarning(ctx, cameraX, time) {
+    renderProximityWarning(ctx, cameraX, time, cameraY = 0) {
       if (!this.active || (this.warningLevel !== "APPROACHING" && this.warningLevel !== "DANGER")) {
         return;
       }
 
-      const pulse = 0.5 + 0.5 * Math.sin(time * (this.warningLevel === "DANGER" ? 14 : 7));
-      const alpha = this.warningLevel === "DANGER" ? 0.24 * pulse : 0.1 * pulse;
-      ctx.fillStyle = `rgba(255, 56, 96, ${alpha.toFixed(3)})`;
-      ctx.fillRect(0, 0, 10, CONFIG.HEIGHT);
-      ctx.fillRect(CONFIG.WIDTH - 10, 0, 10, CONFIG.HEIGHT);
-
+      const isDanger = this.warningLevel === "DANGER";
+      const pulse = 0.5 + 0.5 * Math.sin(time * (isDanger ? 14 : 7));
+      const alpha = isDanger ? 0.28 * pulse : 0.12 * pulse;
       const sx = Math.round(this.x - cameraX);
+      const leftSide = sx < CONFIG.WIDTH * 0.5;
+
+      const leftAlpha = leftSide ? alpha : alpha * 0.35;
+      const rightAlpha = !leftSide ? alpha : alpha * 0.35;
+
+      ctx.fillStyle = `rgba(255, 56, 96, ${leftAlpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, isDanger ? 14 : 10, CONFIG.HEIGHT);
+      ctx.fillStyle = `rgba(255, 56, 96, ${rightAlpha.toFixed(3)})`;
+      ctx.fillRect(CONFIG.WIDTH - (isDanger ? 14 : 10), 0, isDanger ? 14 : 10, CONFIG.HEIGHT);
+
       if (sx < 0 || sx > CONFIG.WIDTH) {
-        const edgeX = sx < 0 ? 18 : CONFIG.WIDTH - 18;
-        const edgeY = Math.max(66, Math.min(CONFIG.HEIGHT - 24, Math.round(this.y + 10)));
-        ctx.fillStyle = this.warningLevel === "DANGER" ? "#ff5c7f" : "#ffd166";
+        const distPx = Math.round(this.distanceToPlayer);
+        const edgeX = sx < 0 ? 46 : CONFIG.WIDTH - 46;
+        const edgeY = Math.max(68, Math.min(CONFIG.HEIGHT - 24, Math.round(this.y + 10 - cameraY)));
+        ctx.fillStyle = isDanger ? "#ff5c7f" : "#ffd166";
         ctx.font = "bold 9px Consolas, monospace";
         ctx.textAlign = "center";
-        ctx.fillText(sx < 0 ? "< SHADOW" : "SHADOW >", edgeX + (sx < 0 ? 18 : -18), edgeY);
+        ctx.fillText(sx < 0 ? `< SHADOW ${distPx}px` : `SHADOW ${distPx}px >`, edgeX, edgeY);
         ctx.textAlign = "left";
       }
     }
@@ -3535,6 +3673,7 @@
       }
 
       this.aperture.setLocked(nextState !== GAME_STATES.PLAYING);
+      this.shadow.setPaused(nextState !== GAME_STATES.PLAYING);
 
       if (nextState === GAME_STATES.PAUSED) {
         this._updateHud();
@@ -3581,7 +3720,7 @@
       }
       this.player.reset();
       this.aperture.reset();
-      this.shadow.reset();
+      this.shadow.reset(this.player);
       this.hazards = [];
       this.particles.clearDynamic();
       for (const c of this.cornices) {
@@ -3960,10 +4099,10 @@
       if (!this.shadow.active) {
         this._setHudText("shadow", this.ui.hudShadow, `IN ${this.shadow.timeUntilSpawn.toFixed(1)}s`);
       } else if (this.shadow.warningLevel === "DANGER") {
-        this._setHudText("shadow", this.ui.hudShadow, "DANGER!");
+        this._setHudText("shadow", this.ui.hudShadow, `DANGER (${Math.round(this.shadow.distanceToPlayer)}px)`);
         this.ui.hudShadowBox.classList.add("status-danger");
       } else if (this.shadow.warningLevel === "APPROACHING") {
-        this._setHudText("shadow", this.ui.hudShadow, "CLOSE!");
+        this._setHudText("shadow", this.ui.hudShadow, `CLOSE (${Math.round(this.shadow.distanceToPlayer)}px)`);
         this.ui.hudShadowBox.classList.add("status-warning");
       } else {
         this._setHudText("shadow", this.ui.hudShadow, "ACTIVE");
@@ -4050,7 +4189,7 @@
         this.state === GAME_STATES.FINAL_VICTORY;
 
       if (showEntities) {
-        this.shadow.render(ctx, camX, this.ambientTime);
+        this.shadow.render(ctx, camX, this.ambientTime, alpha);
         this.player.render(ctx, camX, this.ambientTime, alpha);
         this.aperture.render(ctx, camX, this.player, this.ambientTime, alpha);
       }
@@ -4067,7 +4206,7 @@
       this.environment.renderForegroundMist(ctx, this.ambientTime, this.levelConfig.theme);
 
       if (this.state === GAME_STATES.PLAYING) {
-        this.shadow.renderProximityWarning(ctx, camX, this.ambientTime);
+        this.shadow.renderProximityWarning(ctx, camX, this.ambientTime, camY);
         if (this.levelBannerTimer > 0) {
           this._renderLevelBanner(ctx);
         }
