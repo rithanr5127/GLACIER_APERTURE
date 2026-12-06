@@ -3636,7 +3636,8 @@
       this.reset(null);
     }
 
-    reset(player = null) {
+    reset(player = null, baseTime = 0) {
+      this.originTime = Number.isFinite(baseTime) ? baseTime : 0;
       this.history = [];
       this.historyHead = 0;
       this.trailGhosts = [];
@@ -3657,12 +3658,12 @@
       this.distanceToPlayer = Infinity;
       this.warningLevel = "FORMING";
       this.timeUntilSpawn = CONFIG.SHADOW_DELAY;
-      this.sampledTimestamp = 0;
+      this.sampledTimestamp = this.originTime;
       this.measuredDelay = 0;
 
       if (player) {
         this.history.push({
-          t: 0,
+          t: this.originTime,
           x: player.x,
           y: player.y,
           vx: player.vx || 0,
@@ -3719,9 +3720,9 @@
       this.prevX = this.x;
       this.prevY = this.y;
 
-      if (!hadHistory && elapsedTime > 0) {
+      if (!hadHistory && elapsedTime > this.originTime) {
         this.history.push({
-          t: 0,
+          t: this.originTime,
           x: player.x,
           y: player.y,
           vx: player.vx || 0,
@@ -3754,7 +3755,8 @@
         });
       }
 
-      const targetTime = Math.max(0, elapsedTime - CONFIG.SHADOW_DELAY);
+      const elapsedSinceOrigin = Math.max(0, elapsedTime - this.originTime);
+      const targetTime = Math.max(this.originTime, elapsedTime - CONFIG.SHADOW_DELAY);
       // Advance circular read offset instead of O(n) shift() every tick; compact periodically
       const pruneBefore = targetTime - 0.75;
       while (this.history.length - this.historyHead > 2 && this.history[this.historyHead + 1].t <= pruneBefore) {
@@ -3765,14 +3767,14 @@
         this.historyHead = 0;
       }
 
-      if (elapsedTime < CONFIG.SHADOW_DELAY) {
+      if (elapsedSinceOrigin < CONFIG.SHADOW_DELAY) {
         const originSample = this.history[this.historyHead];
         this.active = false;
-        this.timeUntilSpawn = Math.max(0, CONFIG.SHADOW_DELAY - elapsedTime);
+        this.timeUntilSpawn = Math.max(0, CONFIG.SHADOW_DELAY - elapsedSinceOrigin);
         this.warningLevel = "FORMING";
         this.distanceToPlayer = Infinity;
         this.sampledTimestamp = originSample.t;
-        this.measuredDelay = elapsedTime;
+        this.measuredDelay = elapsedSinceOrigin;
         this.x = originSample.x;
         this.y = originSample.y;
         this.facing = originSample.facing;
@@ -6142,14 +6144,14 @@
       this.checkpointRetryCount += 1;
       this.physicsAccumulator = 0;
       this.interpAlpha = 1;
+      this.levelBannerTimer = 0;
       this.elapsedPlayTime = cp.elapsedPlayTime;
       this._hudCache = {};
 
       this.player.setSpawn(cp.spawnX, cp.spawnY, this.levelConfig.worldWidth);
-      this.player.reset();
       this.aperture.reset();
       this.aperture.exposureRemaining = cp.exposureRemaining;
-      this.shadow.reset(this.player);
+      this.shadow.reset(this.player, cp.elapsedPlayTime);
       this.hazards = [];
       this.particles.clearDynamic();
 
@@ -6181,6 +6183,7 @@
 
       this.camera.reset(this.player.x, this.player.y);
       this.transitionAlpha = 0.72;
+      this.audio.playTransition(true);
       this.particles.spawnSnowBurst(this.player.x + 7, this.player.y + 12, 14, 95, -80, "#8cffda");
       this.showFeedback(`CHECKPOINT RESPAWN // ${cp.label}`, 2.2);
       this.setState(GAME_STATES.PLAYING);
