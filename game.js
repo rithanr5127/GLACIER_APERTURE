@@ -1166,22 +1166,43 @@
    * Falling snow & ice chunk spawned when a cornice collapses.
    */
   class FallingIceHazard {
-    constructor(x, y, width, height, vx, vy) {
+    constructor(x, y, width, height, vx, vy, kind = "shard") {
       this.x = x;
       this.y = y;
+      this.prevX = x;
+      this.prevY = y;
       this.width = width;
       this.height = height;
       this.vx = vx;
       this.vy = vy;
+      this.kind = kind;
+      this.age = 0;
+      this.trailTimer = 0;
       this.dead = false;
     }
 
     update(dt, solidPlatforms, particles) {
-      if (this.dead) return;
-      const prevY = this.y;
+      if (this.dead || dt <= 0) return;
+      this.prevX = this.x;
+      this.prevY = this.y;
+      this.age += dt;
       this.vy += CONFIG.ICE_HAZARD_GRAVITY * dt;
       this.x += this.vx * dt;
       this.y += this.vy * dt;
+
+      // Shed icy snow mist trail while plummeting
+      this.trailTimer += dt;
+      if (this.trailTimer >= 0.055 && particles) {
+        this.trailTimer = 0;
+        particles.spawnSnowBurst(
+          this.x + this.width * 0.5,
+          this.y + 1,
+          1,
+          14,
+          -12,
+          "#d9f9ff"
+        );
+      }
 
       if (this.y > CONFIG.WORLD_HEIGHT + 16) {
         this.dead = true;
@@ -1191,45 +1212,67 @@
       for (const plat of solidPlatforms) {
         if (!plat.isSolid()) continue;
         const overlapsX = this.x < plat.x + plat.width && this.x + this.width > plat.x;
-        const sweptDown = prevY + this.height <= plat.y + 4 && this.y + this.height >= plat.y;
+        const sweptDown = this.prevY + this.height <= plat.y + 4 && this.y + this.height >= plat.y;
         const overlapsBox = this.y < plat.y + plat.height && this.y + this.height > plat.y;
         if (overlapsX && (sweptDown || overlapsBox)) {
           this.dead = true;
-          particles.spawnSnowBurst(
-            this.x + this.width * 0.5,
-            plat.y,
-            8,
-            75,
-            -55,
-            "#d9f9ff"
-          );
+          if (particles) {
+            particles.spawnSnowBurst(
+              this.x + this.width * 0.5,
+              plat.y,
+              10,
+              85,
+              -62,
+              "#d9f9ff"
+            );
+          }
           return;
         }
       }
     }
 
     overlapsPlayer(player) {
-      if (this.dead) return false;
-      const pad = 2;
-      return (
-        player.x + pad < this.x + this.width &&
-        player.x + player.width - pad > this.x &&
-        player.y + pad < this.y + this.height &&
-        player.y + player.height - pad > this.y
-      );
+      if (this.dead || !player) return false;
+      // Forgiving bevel margins matching tapered icicle silhouette + swept midpoint guard
+      const pPadX = 2.5;
+      const pPadY = 2;
+      const hPadX = 1.5;
+      const hPadY = 1;
+      const testBox = (hx, hy) =>
+        player.x + pPadX < hx + this.width - hPadX &&
+        player.x + player.width - pPadX > hx + hPadX &&
+        player.y + pPadY < hy + this.height - hPadY &&
+        player.y + player.height - pPadY > hy + hPadY;
+
+      if (testBox(this.x, this.y)) return true;
+      const midX = (this.prevX + this.x) * 0.5;
+      const midY = (this.prevY + this.y) * 0.5;
+      return testBox(midX, midY);
     }
 
-    render(ctx, cameraX) {
-      const sx = Math.round(this.x - cameraX);
+    render(ctx, cameraX, interpAlpha = 1) {
+      if (this.dead) return;
+      const rx = this.prevX + (this.x - this.prevX) * interpAlpha;
+      const ry = this.prevY + (this.y - this.prevY) * interpAlpha;
+      const sx = Math.round(rx - cameraX);
       if (sx + this.width < -12 || sx > CONFIG.WIDTH + 12) return;
-      const sy = Math.round(this.y);
+      const sy = Math.round(ry);
+
+      // Subtle icy speed streak above falling shard
+      ctx.fillStyle = "rgba(180, 245, 255, 0.28)";
+      ctx.fillRect(sx + 1, sy - 5, Math.max(2, this.width - 2), 5);
 
       ctx.fillStyle = "#8ce9ff";
-      ctx.fillRect(sx, sy, this.width, this.height);
+      ctx.fillRect(sx, sy, this.width, this.height - 2);
       ctx.fillStyle = "#eefcff";
-      ctx.fillRect(sx + 1, sy + 1, Math.max(2, this.width - 3), Math.max(2, this.height - 4));
-      ctx.fillStyle = "#2b73a3";
-      ctx.fillRect(sx, sy + this.height - 2, this.width, 2);
+      ctx.fillRect(sx + 1, sy + 1, Math.max(2, this.width - 3), Math.max(2, this.height - 5));
+      // Tapered icicle tip
+      ctx.fillStyle = "#4fbbe0";
+      ctx.fillRect(sx + 1, sy + this.height - 2, Math.max(2, this.width - 2), 2);
+      if (this.width >= 6) {
+        ctx.fillStyle = "#bdf4ff";
+        ctx.fillRect(sx + Math.floor(this.width * 0.5) - 1, sy + this.height - 1, 2, 2);
+      }
     }
   }
 
@@ -1240,6 +1283,7 @@
     constructor(options) {
       this.originX = options.x;
       this.x = options.x;
+      this.prevX = options.x;
       this.y = options.y;
       this.width = options.width;
       this.height = options.height || 14;
@@ -1249,18 +1293,23 @@
       this.moveSpeed = options.moveSpeed || 1.2;
       this.phaseOffset = options.phaseOffset || 0;
       this.cycleDuration = options.cycleDuration || 2.6;
-      this.warningDuration = options.warningDuration || 1.0;
+      this.warningDuration = this.active ? Math.max(0.75, options.warningDuration || 1.0) : 0;
       this.reformDuration = options.reformDuration || 1.5;
 
       this.reset();
     }
 
     reset() {
-      this.x = this.originX;
+      const initialOffset =
+        this.active && this.moveRange > 0 ? Math.sin(this.phaseOffset) * this.moveRange : 0;
+      this.x = this.originX + initialOffset;
+      this.prevX = this.x;
       this.deltaX = 0;
       this.motionTimer = 0;
       this.state = "MOVING";
       this.stateTimer = this.cycleDuration;
+      this.warningRatio = 0;
+      this.reformProgress = 0;
       this.shakeOffset = 0;
     }
 
@@ -1272,6 +1321,7 @@
       if (this.active && this.kind === "platform" && this.state === "MOVING") {
         this.state = "WARNING";
         this.stateTimer = this.warningDuration;
+        this.warningRatio = 0;
       }
     }
 
@@ -1285,49 +1335,68 @@
       );
     }
 
+    _isNearPlayer(player) {
+      if (!player) return true;
+      const cx = this.x + this.width * 0.5;
+      const px = player.x + player.width * 0.5;
+      return Math.abs(px - cx) <= 460;
+    }
+
     update(dt, time, hazards, particles, player = null) {
       this.deltaX = 0;
-      if (!this.active) return;
+      this.prevX = this.x;
+      if (!this.active || dt <= 0) return;
 
       if (this.state !== "COLLAPSED" && this.moveRange > 0) {
-        const prevX = this.x;
         this.motionTimer += dt;
         this.x =
           this.originX +
           Math.sin(this.motionTimer * this.moveSpeed + this.phaseOffset) * this.moveRange;
-        this.deltaX = this.x - prevX;
+        this.deltaX = this.x - this.prevX;
       }
 
       if (this.state === "MOVING") {
+        this.warningRatio = 0;
+        this.reformProgress = 0;
         if (this.kind === "overhead") {
-          this.stateTimer -= dt;
-          if (Math.random() < 0.08) {
-            particles.spawnSnowBurst(
-              this.x + Math.random() * this.width,
-              this.y + this.height,
-              1,
-              12,
-              15,
-              "#cceeff"
-            );
-          }
-          if (this.stateTimer <= 0) {
-            this.state = "WARNING";
-            this.stateTimer = this.warningDuration;
+          if (this._isNearPlayer(player)) {
+            this.stateTimer -= dt;
+            if (Math.random() < 0.08 && particles) {
+              particles.spawnSnowBurst(
+                this.x + Math.random() * this.width,
+                this.y + this.height,
+                1,
+                12,
+                15,
+                "#cceeff"
+              );
+            }
+            if (this.stateTimer <= 0) {
+              this.state = "WARNING";
+              this.stateTimer = this.warningDuration;
+              this.warningRatio = 0;
+            }
+          } else {
+            // Keep patrol phase predictable while preventing off-screen premature collapse
+            this.stateTimer = Math.max(this.stateTimer, Math.min(this.cycleDuration, 1.0));
           }
         }
       } else if (this.state === "WARNING") {
-        this.stateTimer -= dt;
-        this.shakeOffset = Math.round(Math.sin(time * 52) * 2);
+        this.stateTimer = Math.max(0, this.stateTimer - dt);
+        this.warningRatio =
+          this.warningDuration > 0
+            ? Math.max(0, Math.min(1, 1 - this.stateTimer / this.warningDuration))
+            : 1;
+        this.shakeOffset = Math.round(Math.sin(time * 54) * (1 + this.warningRatio * 1.8));
 
-        if (Math.random() < 0.38) {
+        if (Math.random() < 0.25 + this.warningRatio * 0.45 && particles) {
           particles.spawnSnowBurst(
             this.x + Math.random() * this.width,
             this.y + this.height,
             1,
-            24,
+            24 + this.warningRatio * 16,
             35,
-            "#ffd166"
+            this.warningRatio > 0.6 ? "#ff9f43" : "#ffd166"
           );
         }
 
@@ -1336,46 +1405,61 @@
         }
       } else if (this.state === "COLLAPSED") {
         this.shakeOffset = 0;
+        this.warningRatio = 0;
         this.stateTimer -= dt;
+        this.reformProgress =
+          this.reformDuration > 0
+            ? Math.max(0, Math.min(1, 1 - this.stateTimer / this.reformDuration))
+            : 1;
         if (this.stateTimer <= 0) {
           // Delay platform reform briefly if player currently occupies the reform volume
           if (this.kind === "platform" && this._overlapsPlayerArea(player)) {
             this.stateTimer = 0.12;
+            this.reformProgress = 0.95;
             return;
           }
           this.state = "MOVING";
           this.stateTimer = this.cycleDuration;
-          particles.spawnSnowBurst(
-            this.x + this.width * 0.5,
-            this.y + this.height * 0.5,
-            8,
-            60,
-            -25,
-            "#a8f2ff"
-          );
+          this.reformProgress = 0;
+          if (particles) {
+            particles.spawnSnowBurst(
+              this.x + this.width * 0.5,
+              this.y + this.height * 0.5,
+              8,
+              60,
+              -25,
+              "#a8f2ff"
+            );
+          }
         }
       }
     }
 
     _collapse(hazards, particles) {
+      if (!this.active) return;
       this.state = "COLLAPSED";
       this.stateTimer = this.reformDuration;
+      this.warningRatio = 0;
+      this.reformProgress = 0;
       this.shakeOffset = 0;
 
       const cx = this.x + this.width * 0.5;
-      particles.spawnSnowBurst(cx, this.y + this.height, 14, 95, 25, "#dff9ff");
+      if (particles) {
+        particles.spawnSnowBurst(cx, this.y + this.height, 18, 105, 32, "#dff9ff");
+      }
 
       if (this.kind === "overhead") {
-        hazards.push(new FallingIceHazard(cx - 5, this.y + this.height, 10, 14, 0, 72));
-        hazards.push(new FallingIceHazard(this.x + 4, this.y + this.height, 7, 10, -14, 52));
-        hazards.push(new FallingIceHazard(this.x + this.width - 11, this.y + this.height, 7, 10, 14, 52));
+        hazards.push(new FallingIceHazard(cx - 5, this.y + this.height, 10, 14, 0, 72, "shard"));
+        hazards.push(new FallingIceHazard(this.x + 4, this.y + this.height, 7, 10, -14, 52, "shard"));
+        hazards.push(new FallingIceHazard(this.x + this.width - 11, this.y + this.height, 7, 10, 14, 52, "shard"));
       } else {
-        hazards.push(new FallingIceHazard(cx - 4, this.y + this.height, 8, 11, 0, 45));
+        hazards.push(new FallingIceHazard(cx - 4, this.y + this.height, 8, 11, 0, 45, "snowchunk"));
       }
     }
 
-    render(ctx, cameraX, time) {
-      const sx = Math.round(this.x - cameraX) + this.shakeOffset;
+    render(ctx, cameraX, time, interpAlpha = 1) {
+      const renderX = this.prevX + (this.x - this.prevX) * interpAlpha;
+      const sx = Math.round(renderX - cameraX) + this.shakeOffset;
       if (sx + this.width < -24 || sx > CONFIG.WIDTH + 24) return;
       const sy = Math.round(this.y);
 
@@ -1397,19 +1481,24 @@
       }
 
       if (this.state === "COLLAPSED") {
-        ctx.strokeStyle = "rgba(130, 235, 255, 0.3)";
+        const ghostX = Math.round(renderX - cameraX);
+        ctx.strokeStyle = `rgba(130, 235, 255, ${(0.22 + 0.35 * this.reformProgress).toFixed(2)})`;
         ctx.setLineDash([3, 3]);
-        ctx.strokeRect(Math.round(this.x - cameraX), sy, this.width, this.height);
+        ctx.strokeRect(ghostX, sy, this.width, this.height);
         ctx.setLineDash([]);
+        if (this.reformProgress > 0.05) {
+          ctx.fillStyle = "rgba(110, 240, 255, 0.25)";
+          ctx.fillRect(ghostX + 2, sy + this.height - 3, Math.round((this.width - 4) * this.reformProgress), 2);
+        }
         return;
       }
 
       const isWarning = this.state === "WARNING";
-      const flash = isWarning && Math.sin(time * 26) > 0;
+      const flash = isWarning && Math.sin(time * (20 + this.warningRatio * 18)) > 0;
 
       if (isWarning && this.kind === "overhead") {
         ctx.save();
-        ctx.strokeStyle = "rgba(255, 194, 71, 0.42)";
+        ctx.strokeStyle = `rgba(255, 194, 71, ${(0.3 + 0.45 * this.warningRatio).toFixed(2)})`;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
         ctx.moveTo(sx + Math.round(this.width * 0.5), sy + this.height);
@@ -1426,13 +1515,19 @@
       ctx.fillRect(sx, sy, this.width, 4);
 
       if (isWarning) {
+        const crackH = Math.max(3, Math.round((this.height - 3) * (0.35 + 0.65 * this.warningRatio)));
         ctx.fillStyle = "#ff4f7b";
-        ctx.fillRect(sx + Math.round(this.width * 0.35), sy + 3, 2, this.height - 4);
-        ctx.fillRect(sx + Math.round(this.width * 0.65), sy + 2, 2, this.height - 3);
+        ctx.fillRect(sx + Math.round(this.width * 0.32), sy + 3, 2, crackH);
+        ctx.fillRect(sx + Math.round(this.width * 0.66), sy + 2, 2, crackH);
+
+        // Countdown fuse bar showing time remaining until collapse
+        const fuseW = Math.max(2, Math.round((this.width - 4) * (1 - this.warningRatio)));
+        ctx.fillStyle = "#ffd166";
+        ctx.fillRect(sx + 2, sy + this.height - 3, fuseW, 2);
 
         ctx.font = "bold 9px Consolas, monospace";
         ctx.textAlign = "center";
-        ctx.fillStyle = "#ffd166";
+        ctx.fillStyle = this.warningRatio > 0.65 ? "#ff5c7f" : "#ffd166";
         ctx.fillText("!", sx + Math.round(this.width * 0.5), sy - 4);
         ctx.textAlign = "left";
       } else {
@@ -3916,7 +4011,7 @@
           this.elapsedPlayTime += stepDt;
 
           for (const cornice of this.cornices) {
-            cornice.update(stepDt, this.ambientTime, this.hazards, this.particles, this.player);
+            cornice.update(stepDt, this.elapsedPlayTime, this.hazards, this.particles, this.player);
           }
 
           for (let i = this.hazards.length - 1; i >= 0; i--) {
@@ -4168,11 +4263,11 @@
       }
 
       for (const cornice of this.cornices) {
-        cornice.render(ctx, camX, this.ambientTime);
+        cornice.render(ctx, camX, this.ambientTime, alpha);
       }
 
       for (const hazard of this.hazards) {
-        hazard.render(ctx, camX);
+        hazard.render(ctx, camX, alpha);
       }
 
       this.exitPortal.render(ctx, camX, this.ambientTime);
