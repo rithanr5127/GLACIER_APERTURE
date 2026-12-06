@@ -26,34 +26,39 @@
             <span class="hud-value" id="hud-player-status">IDLE</span>
           </div>
 
-          <div class="hud-pill hud-meter-pill">
+          <div class="hud-pill hud-meter-pill" id="hud-exposure-pill">
             <div class="hud-meter-header">
               <span class="hud-label">EXPOSURE</span>
               <span class="hud-value" id="hud-exposure">6.5s</span>
             </div>
             <div class="hud-progress-track">
-              <div class="hud-progress-fill" id="hud-exposure-bar"></div>
+              <div class="hud-progress-fill" id="hud-exposure-bar" role="progressbar" aria-label="Exposure Remaining" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></div>
             </div>
           </div>
 
-          <div class="hud-pill hud-stat-pill">
+          <div class="hud-pill hud-stat-pill" id="hud-alignment-pill">
+            <span class="hud-align-dot" id="hud-align-dot" aria-hidden="true"></span>
             <span class="hud-label">IRIS</span>
             <span class="hud-value" id="hud-alignment">OFF-AXIS</span>
           </div>
         </div>
 
         <div class="hud-cluster hud-right">
-          <div class="hud-pill hud-meter-pill">
+          <div class="hud-pill hud-meter-pill" id="hud-silhouette-pill">
             <div class="hud-meter-header">
               <span class="hud-label">SILHOUETTES</span>
-              <span class="hud-value" id="hud-silhouettes">0 / 2</span>
+              <div class="hud-sil-meta">
+                <div class="hud-pips" id="hud-silhouette-pips" aria-hidden="true"></div>
+                <span class="hud-value" id="hud-silhouettes">0 / 2</span>
+              </div>
             </div>
             <div class="hud-progress-track">
-              <div class="hud-progress-fill fill-emerald" id="hud-silhouette-bar"></div>
+              <div class="hud-progress-fill fill-emerald" id="hud-silhouette-bar" role="progressbar" aria-label="Silhouettes Captured" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
             </div>
           </div>
 
-          <div class="hud-pill hud-stat-pill" id="hud-shadow-box">
+          <div class="hud-pill hud-stat-pill" id="hud-shadow-box" aria-live="polite">
+            <span class="hud-shadow-dot" aria-hidden="true"></span>
             <span class="hud-label">SHADOW</span>
             <span class="hud-value" id="hud-shadow">IN 3.0s</span>
           </div>
@@ -140,7 +145,7 @@
       </section>
 
       <!-- Level Select Screen -->
-      <section id="level-select-overlay" class="overlay hidden" aria-labelledby="level-select-title" aria-hidden="true">
+      <section id="level-select-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="level-select-title" aria-hidden="true">
         <div class="panel wide-panel">
           <p class="eyebrow">SECTOR NAVIGATION</p>
           <h2 id="level-select-title" class="panel-title">LEVEL SELECT</h2>
@@ -183,7 +188,7 @@
       </section>
 
       <!-- How To Play Screen -->
-      <section id="instructions-overlay" class="overlay hidden" aria-labelledby="instructions-title" aria-hidden="true">
+      <section id="instructions-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="instructions-title" aria-hidden="true">
         <div class="panel wide-panel">
           <p class="eyebrow">FIELD MANUAL</p>
           <h2 id="instructions-title" class="panel-title">HOW TO PLAY</h2>
@@ -224,7 +229,7 @@
       </section>
 
       <!-- Settings Screen -->
-      <section id="settings-overlay" class="overlay hidden" aria-labelledby="settings-title" aria-hidden="true">
+      <section id="settings-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title" aria-hidden="true">
         <div class="panel wide-panel">
           <p class="eyebrow">SYSTEM CONFIGURATION</p>
           <h2 id="settings-title" class="panel-title">SETTINGS</h2>
@@ -291,7 +296,7 @@
       </section>
 
       <!-- Level Introduction Overlay -->
-      <section id="level-intro-overlay" class="overlay hidden" aria-labelledby="level-intro-title" aria-hidden="true">
+      <section id="level-intro-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="level-intro-title" aria-hidden="true">
         <div class="panel intro-panel">
           <p class="eyebrow" id="level-intro-eyebrow">SECTOR 01 // INTRODUCTION</p>
           <h2 id="level-intro-title" class="panel-title">FROZEN RIDGE</h2>
@@ -299,7 +304,7 @@
             Master movement, aperture alignment, and light exposure while staying ahead of your 3-second shadow.
           </p>
 
-          <div class="results-grid" id="level-intro-specs">
+          <div class="results-grid results-grid-4" id="level-intro-specs">
             <div class="result-cell">
               <span class="hud-label">SILHOUETTES</span>
               <span class="result-value" id="intro-silhouettes">2</span>
@@ -309,10 +314,18 @@
               <span class="result-value" id="intro-exposure">6.5s</span>
             </div>
             <div class="result-cell">
+              <span class="hud-label">IRIS LOCK</span>
+              <span class="result-value" id="intro-tolerance">&plusmn;14&deg;</span>
+            </div>
+            <div class="result-cell">
               <span class="hud-label">CORNICES</span>
               <span class="result-value" id="intro-cornices">INACTIVE</span>
             </div>
           </div>
+
+          <p class="intro-tip" id="intro-tip">
+            TIP: Align the cyan pointer inside the golden skylight arc before pressing F or holding Light.
+          </p>
 
           <div class="button-row">
             <button type="button" id="btn-intro-menu" class="btn btn-ghost">Main Menu</button>
@@ -322,15 +335,34 @@
       </section>
 
       <!-- Pause Menu -->
-      <section id="pause-overlay" class="overlay hidden" aria-labelledby="pause-title" aria-hidden="true">
+      <section id="pause-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title" aria-hidden="true">
         <div class="panel compact-panel">
           <p class="eyebrow">SIMULATION SUSPENDED</p>
           <h2 id="pause-title" class="panel-title">PAUSED</h2>
           <p class="panel-desc">Timers, hazards, and shadow pursuit are halted.</p>
 
+          <div class="status-strip" id="pause-summary">
+            <div class="status-cell">
+              <span class="hud-label">SECTOR</span>
+              <span class="status-val" id="pause-sector">01 // RIDGE</span>
+            </div>
+            <div class="status-cell">
+              <span class="hud-label">CAPTURED</span>
+              <span class="status-val" id="pause-silhouettes">0 / 2</span>
+            </div>
+            <div class="status-cell">
+              <span class="hud-label">LIGHT LEFT</span>
+              <span class="status-val" id="pause-exposure">6.5s</span>
+            </div>
+            <div class="status-cell">
+              <span class="hud-label">CHECKPOINT</span>
+              <span class="status-val" id="pause-checkpoint">START</span>
+            </div>
+          </div>
+
           <div class="button-stack">
-            <button type="button" id="btn-resume" class="btn btn-primary">Resume Game</button>
-            <button type="button" id="btn-restart" class="btn btn-secondary">Restart Level</button>
+            <button type="button" id="btn-resume" class="btn btn-primary">Resume Game [ESC]</button>
+            <button type="button" id="btn-restart" class="btn btn-secondary">Restart Level [R]</button>
             <button type="button" id="btn-pause-settings" class="btn btn-secondary">Settings</button>
             <button type="button" id="btn-main-menu" class="btn btn-ghost">Main Menu</button>
           </div>
@@ -338,11 +370,26 @@
       </section>
 
       <!-- Game Over Screen -->
-      <section id="fail-overlay" class="overlay hidden" aria-labelledby="fail-title" aria-hidden="true">
+      <section id="fail-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="fail-title" aria-hidden="true">
         <div class="panel compact-panel fail-panel">
           <p class="eyebrow danger-text">EXPEDITION TERMINATED</p>
           <h2 id="fail-title" class="panel-title danger-title">SIGNAL LOST</h2>
           <p class="panel-desc" id="fail-reason">Your delayed shadow intercepted you on the ridge.</p>
+
+          <div class="status-strip status-strip-3" id="fail-summary">
+            <div class="status-cell">
+              <span class="hud-label">SILHOUETTES</span>
+              <span class="status-val" id="fail-silhouettes">0 / 2</span>
+            </div>
+            <div class="status-cell">
+              <span class="hud-label">TIME</span>
+              <span class="status-val" id="fail-time">00:00.0</span>
+            </div>
+            <div class="status-cell">
+              <span class="hud-label">RESPAWN</span>
+              <span class="status-val" id="fail-checkpoint-note">LEVEL START</span>
+            </div>
+          </div>
 
           <div class="button-stack">
             <button type="button" id="btn-fail-retry" class="btn btn-primary">Retry Level [R]</button>
@@ -353,7 +400,7 @@
       </section>
 
       <!-- Level Completed Screen (Level 1 -> Level 2) -->
-      <section id="victory-overlay" class="overlay hidden" aria-labelledby="victory-title" aria-hidden="true">
+      <section id="victory-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="victory-title" aria-hidden="true">
         <div class="panel victory-panel">
           <p class="eyebrow" id="victory-eyebrow">SECTOR 01 // APERTURE STABILIZED</p>
           <h2 id="victory-title" class="panel-title">LEVEL 1 COMPLETE</h2>
@@ -385,11 +432,11 @@
       </section>
 
       <!-- Final Victory Screen -->
-      <section id="final-victory-overlay" class="overlay hidden" aria-labelledby="final-victory-title" aria-hidden="true">
+      <section id="final-victory-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="final-victory-title" aria-hidden="true">
         <div class="panel wide-panel victory-panel final-victory-panel">
           <p class="eyebrow">PROJECT G1498 // EXPEDITION COMPLETE</p>
           <h2 id="final-victory-title" class="panel-title final-title">GLACIER APERTURE COMPLETE</h2>
-          <p class="panel-desc">
+          <p class="panel-desc" id="final-note">
             Every sector stabilized. You mastered the dual-ring iris, survived collapsing snow cornices, and outran your shadow.
           </p>
 

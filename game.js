@@ -4255,10 +4255,13 @@
         hud: document.getElementById("hud"),
         hudLevel: document.getElementById("hud-level"),
         hudPlayerStatus: document.getElementById("hud-player-status"),
+        hudExposurePill: document.getElementById("hud-exposure-pill"),
         hudExposure: document.getElementById("hud-exposure"),
         hudExposureBar: document.getElementById("hud-exposure-bar"),
+        hudAlignmentPill: document.getElementById("hud-alignment-pill"),
         hudAlignment: document.getElementById("hud-alignment"),
         hudSilhouettes: document.getElementById("hud-silhouettes"),
+        hudSilhouettePips: document.getElementById("hud-silhouette-pips"),
         hudSilhouetteBar: document.getElementById("hud-silhouette-bar"),
         hudShadowBox: document.getElementById("hud-shadow-box"),
         hudShadow: document.getElementById("hud-shadow"),
@@ -4283,11 +4286,20 @@
         levelIntroDesc: document.getElementById("level-intro-desc"),
         introSilhouettes: document.getElementById("intro-silhouettes"),
         introExposure: document.getElementById("intro-exposure"),
+        introTolerance: document.getElementById("intro-tolerance"),
         introCornices: document.getElementById("intro-cornices"),
+        introTip: document.getElementById("intro-tip"),
         pauseOverlay: document.getElementById("pause-overlay"),
+        pauseSector: document.getElementById("pause-sector"),
+        pauseSilhouettes: document.getElementById("pause-silhouettes"),
+        pauseExposure: document.getElementById("pause-exposure"),
+        pauseCheckpoint: document.getElementById("pause-checkpoint"),
         failOverlay: document.getElementById("fail-overlay"),
         failTitle: document.getElementById("fail-title"),
         failReason: document.getElementById("fail-reason"),
+        failSilhouettes: document.getElementById("fail-silhouettes"),
+        failTime: document.getElementById("fail-time"),
+        failCheckpointNote: document.getElementById("fail-checkpoint-note"),
         victoryOverlay: document.getElementById("victory-overlay"),
         victoryTime: document.getElementById("victory-time"),
         victorySilhouettes: document.getElementById("victory-silhouettes"),
@@ -4296,6 +4308,7 @@
         finalTime: document.getElementById("final-time"),
         finalSilhouettes: document.getElementById("final-silhouettes"),
         finalExposure: document.getElementById("final-exposure"),
+        finalNote: document.getElementById("final-note"),
         btnStart: document.getElementById("btn-start"),
         btnLevelSelect: document.getElementById("btn-level-select"),
         btnInstructions: document.getElementById("btn-instructions"),
@@ -4493,7 +4506,21 @@
         ...this.cornices.filter((c) => c.kind === "platform"),
       ];
 
+      this._buildSilhouettePips();
       this.resetRun();
+    }
+
+    _buildSilhouettePips() {
+      const container = this.ui.hudSilhouettePips;
+      if (!container || typeof document.createElement !== "function") return;
+      container.textContent = "";
+      this._silhouettePipEls = [];
+      for (let i = 0; i < this.silhouettes.length; i++) {
+        const pip = document.createElement("span");
+        pip.className = "hud-pip";
+        container.appendChild(pip);
+        this._silhouettePipEls.push(pip);
+      }
     }
 
     _setupLevelOne(cfg) {
@@ -4915,11 +4942,18 @@
       }
     }
 
-    showFeedback(message, duration = 2.0) {
+    showFeedback(message, duration = 2.0, tone = "capture") {
       this.feedbackTimer = duration;
       if (this.ui.hudFeedbackText && this.ui.hudFeedback) {
         this.ui.hudFeedbackText.textContent = message;
-        this.ui.hudFeedback.classList.remove("hidden");
+        this.ui.hudFeedback.classList.remove("hidden", "is-checkpoint", "is-capture", "is-alert");
+        if (tone === "checkpoint") {
+          this.ui.hudFeedback.classList.add("is-checkpoint");
+        } else if (tone === "alert") {
+          this.ui.hudFeedback.classList.add("is-alert");
+        } else {
+          this.ui.hudFeedback.classList.add("is-capture");
+        }
       }
     }
 
@@ -5095,6 +5129,7 @@
       this.shadow.setPaused(nextState !== GAME_STATES.PLAYING);
 
       if (nextState === GAME_STATES.PAUSED) {
+        this._syncPauseSummary();
         this._updateHud();
       }
 
@@ -5105,11 +5140,56 @@
       );
       this._handleResize();
 
-      if (
-        (nextState === GAME_STATES.PLAYING || nextState === GAME_STATES.LEVEL_INTRO) &&
-        document.activeElement instanceof HTMLElement
-      ) {
-        document.activeElement.blur();
+      if (nextState === GAME_STATES.PLAYING) {
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+      } else {
+        this._focusOverlayPrimary(nextState);
+      }
+    }
+
+    _syncPauseSummary() {
+      let capturedCount = 0;
+      for (let i = 0; i < this.silhouettes.length; i++) {
+        if (this.silhouettes[i].captured) capturedCount++;
+      }
+      if (this.ui.pauseSector) {
+        this.ui.pauseSector.textContent =
+          this.currentLevel === 1 ? "01 // FROZEN RIDGE" : "02 // ALPINE ICEFIELD";
+      }
+      if (this.ui.pauseSilhouettes) {
+        this.ui.pauseSilhouettes.textContent = `${capturedCount} / ${this.silhouettes.length}`;
+      }
+      if (this.ui.pauseExposure) {
+        this.ui.pauseExposure.textContent = `${this.aperture.exposureRemaining.toFixed(1)}s`;
+      }
+      if (this.ui.pauseCheckpoint) {
+        this.ui.pauseCheckpoint.textContent = this.activeCheckpoint
+          ? this.activeCheckpoint.label
+          : "LEVEL START";
+      }
+    }
+
+    _focusOverlayPrimary(state) {
+      const targetMap = {
+        [GAME_STATES.MENU]: this.ui.btnStart,
+        [GAME_STATES.LEVEL_SELECT]: this.ui.btnLevel1,
+        [GAME_STATES.INSTRUCTIONS]: this.ui.btnInstructionsStart,
+        [GAME_STATES.SETTINGS]: this.ui.sliderMasterVol,
+        [GAME_STATES.LEVEL_INTRO]: this.ui.btnIntroBegin,
+        [GAME_STATES.PAUSED]: this.ui.btnResume,
+        [GAME_STATES.FAILED]: this.ui.btnFailRetry,
+        [GAME_STATES.VICTORY]: this.ui.btnNextLevel,
+        [GAME_STATES.FINAL_VICTORY]: this.ui.btnFinalReplayAll,
+      };
+      const el = targetMap[state];
+      if (el && typeof el.focus === "function") {
+        try {
+          el.focus({ preventScroll: true });
+        } catch (_err) {
+          el.focus();
+        }
       }
     }
 
@@ -5121,7 +5201,17 @@
       this.ui.levelIntroDesc.textContent = cfg.introDesc;
       this.ui.introSilhouettes.textContent = String(this.silhouettes.length);
       this.ui.introExposure.textContent = `${cfg.exposureMax.toFixed(1)}s`;
+      if (this.ui.introTolerance) {
+        this.ui.introTolerance.textContent =
+          cfg.id === 2 ? `±${cfg.alignToleranceDeg}° DUAL` : `±${cfg.alignToleranceDeg}° WIDE`;
+      }
       this.ui.introCornices.textContent = cfg.introCornices;
+      if (this.ui.introTip) {
+        this.ui.introTip.textContent =
+          cfg.id === 2
+            ? "TIP: Watch for cracking snow ledges and overhead warning fissures while locking the tighter ±9° iris."
+            : "TIP: Align the cyan iris inside the yellow skylight arc before pressing F or holding Light to conserve exposure.";
+      }
       this.setState(GAME_STATES.LEVEL_INTRO);
     }
 
@@ -5272,6 +5362,20 @@
         (!uncapturedLeft || cp.exposureRemaining >= 0.85);
       this.checkpointRespawnAllowed = canUseCheckpoint;
 
+      let capturedNow = 0;
+      for (let i = 0; i < this.silhouettes.length; i++) {
+        if (this.silhouettes[i].captured) capturedNow++;
+      }
+      if (this.ui.failSilhouettes) {
+        this.ui.failSilhouettes.textContent = `${capturedNow} / ${this.silhouettes.length}`;
+      }
+      if (this.ui.failTime) {
+        this.ui.failTime.textContent = this._formatTime(this.elapsedPlayTime);
+      }
+      if (this.ui.failCheckpointNote) {
+        this.ui.failCheckpointNote.textContent = canUseCheckpoint ? cp.label : "LEVEL START";
+      }
+
       if (canUseCheckpoint) {
         this.ui.btnFailRetry.textContent = `Retry Checkpoint (${cp.label}) [R]`;
         if (this.ui.btnFailRestartFull) {
@@ -5319,6 +5423,12 @@
         this.ui.finalTime.textContent = timeStr;
         this.ui.finalSilhouettes.textContent = `${captured} / ${total}`;
         this.ui.finalExposure.textContent = expStr;
+        if (this.ui.finalNote) {
+          this.ui.finalNote.textContent =
+            this.checkpointRetryCount === 0
+              ? "Clean summit clear with zero checkpoint retries — dual-ring iris mastered!"
+              : `Expedition complete with ${this.checkpointRetryCount} checkpoint recovery — every sector stabilized.`;
+        }
         this.setState(GAME_STATES.FINAL_VICTORY);
       }
     }
@@ -5511,7 +5621,7 @@
             cp.update(stepDt);
             if (cp.checkActivation(this.player, this.particles, this.audio)) {
               this._saveCheckpointSnapshot(cp);
-              this.showFeedback(`CHECKPOINT SAVED // ${cp.label}`, 2.2);
+              this.showFeedback(`CHECKPOINT SAVED // ${cp.label}`, 2.5, "checkpoint");
             }
           }
 
@@ -5531,9 +5641,9 @@
                 if (this.silhouettes[k].captured) nowCaptured++;
               }
               if (nowCaptured === this.silhouettes.length) {
-                this.showFeedback("ALL SILHOUETTES CAPTURED // PORTAL UNLOCKED", 2.6);
+                this.showFeedback("ALL SILHOUETTES CAPTURED // PORTAL UNLOCKED", 2.8, "checkpoint");
               } else {
-                this.showFeedback(`SILHOUETTE ${nowCaptured}/${this.silhouettes.length} CAPTURED`, 2.2);
+                this.showFeedback(`SILHOUETTE ${nowCaptured}/${this.silhouettes.length} CAPTURED`, 2.3, "capture");
               }
             }
           }
@@ -5618,42 +5728,77 @@
     }
 
     _updateHud() {
-      const capturedCount = this.silhouettes.filter((s) => s.captured).length;
+      let capturedCount = 0;
       const totalCount = this.silhouettes.length;
+      for (let i = 0; i < totalCount; i++) {
+        if (this.silhouettes[i].captured) capturedCount++;
+      }
 
       this._setHudText("level", this.ui.hudLevel, this.levelConfig.hudLabel);
       this._setHudText("timer", this.ui.hudTimer, this._formatTime(this.elapsedPlayTime));
       this._setHudText("silhouettes", this.ui.hudSilhouettes, `${capturedCount} / ${totalCount}`);
 
+      if (this._silhouettePipEls && this._silhouettePipEls.length === totalCount) {
+        for (let i = 0; i < totalCount; i++) {
+          const s = this.silhouettes[i];
+          const pip = this._silhouettePipEls[i];
+          pip.classList.toggle("is-captured", s.captured);
+          pip.classList.toggle("is-charging", !s.captured && s.isReceivingBeam);
+        }
+      }
+
       const statusLabel = this.state === GAME_STATES.PAUSED ? "PAUSED" : this.player.animState.toUpperCase();
       this._setHudText("playerStatus", this.ui.hudPlayerStatus, statusLabel);
 
-      const expPct = Math.max(0, Math.min(100, (this.aperture.exposureRemaining / this.aperture.exposureMax) * 100));
+      const expRem = this.aperture.exposureRemaining;
+      const expPct = Math.max(0, Math.min(100, (expRem / this.aperture.exposureMax) * 100));
       const expWidth = `${expPct.toFixed(1)}%`;
       if (this._hudCache.expWidth !== expWidth) {
         this._hudCache.expWidth = expWidth;
         this.ui.hudExposureBar.style.width = expWidth;
+        if (typeof this.ui.hudExposureBar.setAttribute === "function") {
+          this.ui.hudExposureBar.setAttribute("aria-valuenow", String(Math.round(expPct)));
+        }
       }
-      this.ui.hudExposureBar.classList.toggle("fill-warning", this.aperture.exposureRemaining <= 2.0);
+      const isCritExp = expRem <= 1.2;
+      const isWarnExp = !isCritExp && expRem <= 2.2;
+      this.ui.hudExposureBar.classList.toggle("fill-danger", isCritExp);
+      this.ui.hudExposureBar.classList.toggle("fill-warning", isWarnExp);
+      if (this.ui.hudExposurePill) {
+        this.ui.hudExposurePill.classList.toggle("is-exposing", this.aperture.lightActive);
+        this.ui.hudExposurePill.classList.toggle("status-danger", isCritExp);
+        this.ui.hudExposurePill.classList.toggle("status-warning", isWarnExp && !this.aperture.lightActive);
+      }
 
       const silPct = totalCount > 0 ? Math.round((capturedCount / totalCount) * 100) : 0;
       const silWidth = `${silPct}%`;
       if (this._hudCache.silWidth !== silWidth) {
         this._hudCache.silWidth = silWidth;
         this.ui.hudSilhouetteBar.style.width = silWidth;
+        if (typeof this.ui.hudSilhouetteBar.setAttribute === "function") {
+          this.ui.hudSilhouetteBar.setAttribute("aria-valuenow", String(silPct));
+        }
       }
 
-      this._setHudText("exposure", this.ui.hudExposure, `${this.aperture.exposureRemaining.toFixed(1)}s`);
-      this.ui.hudExposure.classList.toggle("status-warning", this.aperture.exposureRemaining <= 2.0);
+      const expText = this.aperture.lightActive
+        ? `${expRem.toFixed(1)}s LIVE`
+        : `${expRem.toFixed(1)}s`;
+      this._setHudText("exposure", this.ui.hudExposure, expText);
+      this.ui.hudExposure.classList.toggle("status-danger", isCritExp);
+      this.ui.hudExposure.classList.toggle("status-warning", isWarnExp);
       this.ui.hudExposure.classList.toggle(
         "status-aligned",
-        this.aperture.lightActive && this.aperture.exposureRemaining > 2.0
+        this.aperture.lightActive && expRem > 2.2
       );
 
+      if (this.ui.hudAlignmentPill) {
+        this.ui.hudAlignmentPill.classList.remove("is-aligned", "is-near", "is-misaligned");
+      }
       if (!this.aperture.hasActiveTarget) {
         this._setHudText("alignment", this.ui.hudAlignment, "READY");
         this.ui.hudAlignment.classList.add("status-aligned");
         this.ui.hudAlignment.classList.remove("status-warning");
+        if (this.ui.hudAlignmentPill) this.ui.hudAlignmentPill.classList.add("is-aligned");
       } else if (this.aperture.isAligned) {
         this._setHudText(
           "alignment",
@@ -5662,34 +5807,45 @@
         );
         this.ui.hudAlignment.classList.add("status-aligned");
         this.ui.hudAlignment.classList.remove("status-warning");
+        if (this.ui.hudAlignmentPill) this.ui.hudAlignmentPill.classList.add("is-aligned");
       } else {
         const deg = Math.round((this.aperture.angleDiff * 180) / Math.PI);
         const sign = deg > 0 ? "+" : "";
+        const turnCue = deg > 0 ? "←" : "→";
+        const nearBand = Math.abs(deg) <= this.levelConfig.alignToleranceDeg * 2.2;
         const prefix = this.aperture.lightActive
           ? "MISALIGNED"
-          : Math.abs(deg) <= this.levelConfig.alignToleranceDeg * 2.2
+          : nearBand
             ? "NEAR"
             : "OFF";
-        this._setHudText("alignment", this.ui.hudAlignment, `${prefix} ${sign}${deg}°`);
+        this._setHudText("alignment", this.ui.hudAlignment, `${prefix} ${sign}${deg}° ${turnCue}`);
         this.ui.hudAlignment.classList.remove("status-aligned");
-        this.ui.hudAlignment.classList.toggle(
-          "status-warning",
-          this.aperture.lightActive || Math.abs(deg) <= this.levelConfig.alignToleranceDeg * 2.2
-        );
+        this.ui.hudAlignment.classList.toggle("status-warning", this.aperture.lightActive || nearBand);
+        if (this.ui.hudAlignmentPill) {
+          if (this.aperture.lightActive) {
+            this.ui.hudAlignmentPill.classList.add("is-misaligned");
+          } else if (nearBand) {
+            this.ui.hudAlignmentPill.classList.add("is-near");
+          }
+        }
       }
 
       this.ui.hudShadowBox.classList.remove("status-warning", "status-danger");
       if (!this.shadow.active) {
         this._setHudText("shadow", this.ui.hudShadow, `IN ${this.shadow.timeUntilSpawn.toFixed(1)}s`);
       } else if (this.shadow.warningLevel === "DANGER") {
-        this._setHudText("shadow", this.ui.hudShadow, `DANGER (${Math.round(this.shadow.distanceToPlayer)}px)`);
+        this._setHudText("shadow", this.ui.hudShadow, `DANGER (${Math.round(this.shadow.distanceToPlayer)}px)!`);
         this.ui.hudShadowBox.classList.add("status-danger");
       } else if (this.shadow.warningLevel === "APPROACHING") {
         this._setHudText("shadow", this.ui.hudShadow, `CLOSE (${Math.round(this.shadow.distanceToPlayer)}px)`);
         this.ui.hudShadowBox.classList.add("status-warning");
       } else {
-        this._setHudText("shadow", this.ui.hudShadow, "ACTIVE");
+        this._setHudText("shadow", this.ui.hudShadow, "TRACKING");
       }
+
+      const touchMode = Boolean(this.input && this.input.touchDetected);
+      const rotHint = touchMode ? "ROT L/R" : "Q/E or Mouse";
+      const lightHint = touchMode ? "hold LIGHT" : "press [F] or hold [Click]";
 
       const nearest = this._getNearestUncapturedSilhouette();
       let objectiveText = "";
@@ -5701,18 +5857,19 @@
       } else if (nearest && nearest.isPlayerInRange(this.player)) {
         if (!this.aperture.isAligned) {
           objectiveText = this.aperture.lightActive
-            ? "Misaligned beam! Rotate [Q/E or Mouse] into the yellow skylight arc."
-            : "Rotate iris [Q/E or Mouse] to align with the yellow skylight marker.";
+            ? `Misaligned beam! Rotate [${rotHint}] into the yellow skylight arc.`
+            : `Rotate iris [${rotHint}] into the yellow skylight arc.`;
         } else if (nearest.captureProgress > 0 && this.aperture.lightActive) {
           const pct = Math.round(nearest.captureProgress * 100);
           objectiveText = `Capturing Silhouette #${nearest.id}... ${pct}% — hold steady!`;
         } else {
-          objectiveText = "Aligned! Press [F] or hold [Click] to expose and capture silhouette.";
+          objectiveText = `Iris locked! ${lightHint[0].toUpperCase()}${lightHint.slice(1)} to capture.`;
         }
       } else if (nearest) {
         const dirCue = nearest.x >= this.player.x ? "ahead →" : "← behind";
         const distM = Math.max(1, Math.round(Math.abs(nearest.x - this.player.x) / 10));
-        objectiveText = `Objective ${capturedCount}/${totalCount}: Reach Silhouette #${nearest.id} (${distM}m ${dirCue}) • Outrun your 3s shadow.`;
+        const hazardTip = this.currentLevel === 2 ? "Watch collapsing cornices & your 3s shadow." : "Outrun your 3s shadow.";
+        objectiveText = `Objective ${capturedCount}/${totalCount}: Reach Silhouette #${nearest.id} (${distM}m ${dirCue}) • ${hazardTip}`;
       }
       this._setHudText("objective", this.ui.hudObjective, objectiveText);
     }
