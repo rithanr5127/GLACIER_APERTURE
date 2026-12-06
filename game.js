@@ -176,52 +176,107 @@
       this.sfxVolume = 1.0;
       this.musicVolume = 1.0;
       this.isPlayingIntensity = false;
+      this.ambienceLevelId = 1;
+      this.shadowWarningState = "CLEAR";
       this.lastTickTime = 0;
+      this.lastMisalignTime = -10;
+      this.lastShadowWarnTime = -10;
+      this.lastCorniceWarnTime = -10;
       this.activeVoices = 0;
-      this.maxVoices = 14;
+      this.maxVoices = 16;
       this._ambienceNodes = [];
+      this._windFilter = null;
+      this._droneGain = null;
+      this._shimmerGain = null;
+      this._unlockInProgress = false;
+      this._suspendedByVisibility = false;
       this.destroyed = false;
     }
 
     unlock() {
-      if (this.destroyed) return;
-      if (this.initialized) {
-        if (this.ctx && this.ctx.state === "suspended") {
-          this.ctx.resume().catch(() => {});
-        }
+      if (this.destroyed || this._unlockInProgress) return;
+      if (this.ctx) {
+        this.resumeIfNeeded();
         return;
       }
 
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
 
+      this._unlockInProgress = true;
       try {
-        this.ctx = new AudioCtx();
-        this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.value = this.muted ? 0 : 0.42 * this.masterVolume;
-        this.masterGain.connect(this.ctx.destination);
+        const ctx = new AudioCtx();
+        this.ctx = ctx;
 
-        this.sfxGain = this.ctx.createGain();
+        if (typeof ctx.addEventListener === "function") {
+          this._onCtxStateChange = () => {
+            if (this.ctx && this.ctx.state === "running" && this.masterGain) {
+              this._syncMasterGain(0.18);
+            }
+          };
+          ctx.addEventListener("statechange", this._onCtxStateChange);
+        }
+
+        this.masterGain = ctx.createGain();
+        const initialGain = this.muted ? 0 : 0.42 * this.masterVolume;
+        this.masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        this.masterGain.gain.setTargetAtTime(initialGain, ctx.currentTime, 0.14);
+        this.masterGain.connect(ctx.destination);
+
+        this.sfxGain = ctx.createGain();
         this.sfxGain.gain.value = this.sfxVolume;
         this.sfxGain.connect(this.masterGain);
 
         this.noiseBuffer = this._createNoiseBuffer();
         this._startAmbience();
         this.initialized = true;
+
+        if (ctx.state === "suspended" && typeof ctx.resume === "function") {
+          ctx.resume().catch(() => {});
+        }
       } catch (_err) {
         this.ctx = null;
+      } finally {
+        this._unlockInProgress = false;
+      }
+    }
+
+    resumeIfNeeded() {
+      if (!this.ctx || this.destroyed) return;
+      if (this.ctx.state === "suspended" || this.ctx.state === "interrupted") {
+        if (typeof this.ctx.resume === "function") {
+          this.ctx.resume().then(() => {
+            this._suspendedByVisibility = false;
+            this._syncMasterGain(0.12);
+          }).catch(() => {});
+        }
+      }
+    }
+
+    onAppVisibilityChange(hidden) {
+      if (!this.ctx || this.destroyed) return;
+      if (hidden) {
+        this._suspendedByVisibility = true;
+        if (this.masterGain) {
+          this.masterGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.04);
+        }
+        if (this.ctx.state === "running" && typeof this.ctx.suspend === "function") {
+          this.ctx.suspend().catch(() => {});
+        }
+      } else if (this._suspendedByVisibility) {
+        this.resumeIfNeeded();
       }
     }
 
     toggleMute() {
       this.muted = !this.muted;
-      this._syncMasterGain();
+      this._syncMasterGain(0.035);
       return this.muted;
     }
 
     setMasterVolume(norm) {
       this.masterVolume = Math.max(0, Math.min(1, norm));
-      this._syncMasterGain();
+      this._syncMasterGain(0.035);
     }
 
     setSfxVolume(norm) {
@@ -233,21 +288,47 @@
 
     setMusicVolume(norm) {
       this.musicVolume = Math.max(0, Math.min(1, norm));
-      this.setGameplayIntensity(this.isPlayingIntensity);
+      this.setAmbienceContext(this.isPlayingIntensity, this.ambienceLevelId, this.shadowWarningState);
     }
 
-    _syncMasterGain() {
+    _syncMasterGain(tau = 0.04) {
       if (this.masterGain && this.ctx) {
         const target = this.muted ? 0 : 0.42 * this.masterVolume;
-        this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.04);
+        this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, tau);
       }
     }
 
     setGameplayIntensity(isPlaying) {
-      this.isPlayingIntensity = isPlaying;
+      this.setAmbienceContext(isPlaying, this.ambienceLevelId, this.shadowWarningState);
+    }
+
+    setAmbienceContext(isPlaying, levelId = 1, shadowWarning = "CLEAR") {
+      this.isPlayingIntensity = Boolean(isPlaying);
+      this.ambienceLevelId = levelId === 2 ? 2 : 1;
+      this.shadowWarningState = shadowWarning || "CLEAR";
       if (!this.ambienceGain || !this.ctx) return;
-      const base = isPlaying ? 0.18 : 0.09;
-      this.ambienceGain.gain.setTargetAtTime(base * this.musicVolume, this.ctx.currentTime, 0.25);
+
+      const now = this.ctx.currentTime;
+      const baseVol = this.isPlayingIntensity ? 0.2 : 0.095;
+      this.ambienceGain.gain.setTargetAtTime(baseVol * this.musicVolume, now, 0.28);
+
+      if (this._windFilter) {
+        const dangerBoost = this.isPlayingIntensity && this.shadowWarningState === "DANGER" ? 85 : 0;
+        const baseFreq = this.ambienceLevelId === 2 ? 310 : 370;
+        this._windFilter.frequency.setTargetAtTime(
+          (this.isPlayingIntensity ? baseFreq : 250) + dangerBoost,
+          now,
+          0.35
+        );
+      }
+      if (this._droneGain) {
+        const droneTarget = this.isPlayingIntensity ? (this.ambienceLevelId === 2 ? 0.11 : 0.085) : 0.055;
+        this._droneGain.gain.setTargetAtTime(droneTarget, now, 0.35);
+      }
+      if (this._shimmerGain) {
+        const shimmerTarget = this.isPlayingIntensity ? 0.038 : 0.022;
+        this._shimmerGain.gain.setTargetAtTime(shimmerTarget, now, 0.35);
+      }
     }
 
     _createNoiseBuffer() {
@@ -267,12 +348,18 @@
 
     _startAmbience() {
       if (!this.ctx || !this.noiseBuffer) return;
+      const now = this.ctx.currentTime;
 
       this.ambienceGain = this.ctx.createGain();
-      this.ambienceGain.gain.value = (this.isPlayingIntensity ? 0.18 : 0.09) * this.musicVolume;
+      this.ambienceGain.gain.setValueAtTime(0.0001, now);
+      this.ambienceGain.gain.setTargetAtTime(
+        (this.isPlayingIntensity ? 0.2 : 0.095) * this.musicVolume,
+        now,
+        0.35
+      );
       this.ambienceGain.connect(this.masterGain);
 
-      // Filtered arctic wind loop
+      // Layer 1: Primary sweeping arctic valley wind
       const windSource = this.ctx.createBufferSource();
       windSource.buffer = this.noiseBuffer;
       windSource.loop = true;
@@ -280,12 +367,13 @@
       const windFilter = this.ctx.createBiquadFilter();
       windFilter.type = "bandpass";
       windFilter.frequency.value = 340;
-      windFilter.Q.value = 1.6;
+      windFilter.Q.value = 1.55;
+      this._windFilter = windFilter;
 
       const windLfo = this.ctx.createOscillator();
       const windLfoGain = this.ctx.createGain();
-      windLfo.frequency.value = 0.14;
-      windLfoGain.gain.value = 130;
+      windLfo.frequency.value = 0.12;
+      windLfoGain.gain.value = 135;
       windLfo.connect(windLfoGain);
       windLfoGain.connect(windFilter.frequency);
 
@@ -294,31 +382,107 @@
       windSource.start();
       windLfo.start();
 
-      // Subtle glacial harmonic drone
+      // Layer 2: Crisp high-altitude crystalline breeze shimmer
+      const shimmerFilter = this.ctx.createBiquadFilter();
+      shimmerFilter.type = "highpass";
+      shimmerFilter.frequency.value = 1450;
+      shimmerFilter.Q.value = 0.9;
+      const shimmerGain = this.ctx.createGain();
+      shimmerGain.gain.value = this.isPlayingIntensity ? 0.038 : 0.022;
+      this._shimmerGain = shimmerGain;
+      windSource.connect(shimmerFilter);
+      shimmerFilter.connect(shimmerGain);
+      shimmerGain.connect(this.ambienceGain);
+
+      // Layer 3: Deep glacial sub-harmonic pad (A1 + A2 + subtle E3 fifth)
+      const subDrone = this.ctx.createOscillator();
       const drone = this.ctx.createOscillator();
+      const fifthPad = this.ctx.createOscillator();
       const droneGain = this.ctx.createGain();
+      subDrone.type = "sine";
+      subDrone.frequency.value = 55; // A1
       drone.type = "sine";
       drone.frequency.value = 110; // A2
-      droneGain.gain.value = 0.08;
+      fifthPad.type = "triangle";
+      fifthPad.frequency.value = 164.81; // E3
+
+      const fifthGain = this.ctx.createGain();
+      fifthGain.gain.value = 0.35;
+      droneGain.gain.value = this.isPlayingIntensity ? 0.085 : 0.055;
+      this._droneGain = droneGain;
+
+      subDrone.connect(droneGain);
       drone.connect(droneGain);
+      fifthPad.connect(fifthGain);
+      fifthGain.connect(droneGain);
       droneGain.connect(this.ambienceGain);
+
+      subDrone.start();
       drone.start();
+      fifthPad.start();
 
       this._ambienceNodes = [
         windSource,
         windLfo,
+        subDrone,
         drone,
+        fifthPad,
         windFilter,
         windLfoGain,
+        shimmerFilter,
+        shimmerGain,
+        fifthGain,
         droneGain,
         this.ambienceGain,
       ];
     }
 
+    _noiseBurst(duration, cutoffFreq, filterType = "bandpass", volume = 0.14, delay = 0, q = 1.2) {
+      if (!this.ctx || !this.noiseBuffer || this.muted || this.destroyed) return;
+      if (this.activeVoices >= this.maxVoices) return;
+
+      const now = this.ctx.currentTime + delay;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = filterType;
+      filter.frequency.value = cutoffFreq;
+      filter.Q.value = q;
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(volume, now + Math.min(0.012, duration * 0.2));
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.sfxGain || this.masterGain);
+
+      this.activeVoices++;
+      let cleaned = false;
+      src.onended = () => {
+        if (cleaned) return;
+        cleaned = true;
+        this.activeVoices = Math.max(0, this.activeVoices - 1);
+        src.onended = null;
+        for (const node of [src, filter, gain]) {
+          if (node && typeof node.disconnect === "function") {
+            try {
+              node.disconnect();
+            } catch (_err) {}
+          }
+        }
+      };
+
+      src.start(now, Math.random() * 0.8);
+      src.stop(now + duration + 0.02);
+    }
+
     _tone(freqStart, freqEnd, duration, type = "sine", volume = 0.2, delay = 0) {
       if (!this.ctx || this.muted || this.destroyed) return;
       if (this.activeVoices >= this.maxVoices) return;
-      if (volume < 0.06 && this.activeVoices >= 10) return;
+      if (volume < 0.06 && this.activeVoices >= 12) return;
 
       const now = this.ctx.currentTime + delay;
       const osc = this.ctx.createOscillator();
@@ -361,6 +525,12 @@
 
     destroy() {
       this.destroyed = true;
+      if (this.ctx && this._onCtxStateChange && typeof this.ctx.removeEventListener === "function") {
+        try {
+          this.ctx.removeEventListener("statechange", this._onCtxStateChange);
+        } catch (_err) {}
+      }
+      this._onCtxStateChange = null;
       for (const node of this._ambienceNodes) {
         if (!node) continue;
         if (typeof node.stop === "function") {
@@ -375,6 +545,9 @@
         }
       }
       this._ambienceNodes = [];
+      this._windFilter = null;
+      this._droneGain = null;
+      this._shimmerGain = null;
       for (const node of [this.sfxGain, this.masterGain]) {
         if (node && typeof node.disconnect === "function") {
           try {
@@ -397,59 +570,123 @@
       this.activeVoices = 0;
     }
 
+    playTransition(isStart = true) {
+      if (!this.ctx || this.muted || this.destroyed) return;
+      if (isStart) {
+        this._noiseBurst(0.28, 720, "bandpass", 0.08, 0, 1.4);
+        this._tone(293.66, 440, 0.24, "sine", 0.075, 0.02);
+      } else {
+        this._noiseBurst(0.2, 420, "lowpass", 0.06, 0, 1.0);
+      }
+    }
+
     playJump() {
-      this._tone(210, 460, 0.14, "triangle", 0.16);
-      this._tone(320, 620, 0.1, "sine", 0.08, 0.02);
+      this._noiseBurst(0.06, 1100, "highpass", 0.075, 0, 0.8);
+      this._tone(220, 500, 0.14, "triangle", 0.15);
+      this._tone(360, 740, 0.11, "sine", 0.085, 0.015);
     }
 
     playLand() {
-      this._tone(135, 65, 0.08, "triangle", 0.12);
+      this._noiseBurst(0.08, 480, "bandpass", 0.13, 0, 1.1);
+      this._tone(145, 58, 0.09, "triangle", 0.13);
     }
 
-    playApertureTick() {
-      if (!this.ctx || this.muted) return;
+    playApertureTick(nearTarget = false) {
+      if (!this.ctx || this.muted || this.destroyed) return;
       const now = this.ctx.currentTime;
-      if (now - this.lastTickTime < 0.07) return;
+      if (now - this.lastTickTime < 0.068) return;
       this.lastTickTime = now;
-      this._tone(740, 520, 0.025, "square", 0.035);
+      this._noiseBurst(0.015, nearTarget ? 2100 : 1600, "highpass", 0.025, 0, 1.5);
+      if (nearTarget) {
+        this._tone(940, 660, 0.028, "triangle", 0.04);
+      } else {
+        this._tone(760, 520, 0.024, "triangle", 0.032);
+      }
     }
 
     playAlignmentLock() {
-      this._tone(660, 880, 0.09, "sine", 0.12);
-      this._tone(990, 1320, 0.12, "sine", 0.09, 0.04);
+      this._noiseBurst(0.02, 2400, "bandpass", 0.04, 0, 2.0);
+      this._tone(659.25, 880, 0.09, "sine", 0.12);
+      this._tone(987.77, 1318.5, 0.14, "sine", 0.09, 0.035);
+    }
+
+    playMisalignedExpose() {
+      if (!this.ctx || this.muted || this.destroyed) return;
+      const now = this.ctx.currentTime;
+      if (now - this.lastMisalignTime < 0.32) return;
+      this.lastMisalignTime = now;
+      this._tone(230, 155, 0.08, "square", 0.045);
     }
 
     playShutter(isOpen) {
       if (isOpen) {
-        this._tone(420, 760, 0.07, "triangle", 0.12);
+        this._noiseBurst(0.055, 1650, "bandpass", 0.06, 0, 1.6);
+        this._tone(440, 780, 0.075, "triangle", 0.11);
       } else {
-        this._tone(580, 260, 0.06, "triangle", 0.09);
+        this._noiseBurst(0.045, 920, "bandpass", 0.045, 0, 1.4);
+        this._tone(580, 260, 0.065, "triangle", 0.09);
       }
     }
 
     playCapture() {
-      const notes = [523.25, 659.25, 783.99, 1046.5];
+      this._noiseBurst(0.18, 2200, "highpass", 0.06, 0.02, 1.1);
+      const notes = [523.25, 659.25, 783.99, 987.77, 1046.5];
       notes.forEach((freq, i) => {
-        this._tone(freq, freq * 1.01, 0.24, "sine", 0.16, i * 0.065);
+        this._tone(freq, freq * 1.008, 0.28, "sine", 0.15, i * 0.06);
       });
+      this._tone(1567.98, 1567.98, 0.36, "triangle", 0.07, 0.22);
+    }
+
+    playShadowWarning(level) {
+      if (!this.ctx || this.muted || this.destroyed) return;
+      const now = this.ctx.currentTime;
+      const isDanger = level === "DANGER";
+      const cooldown = isDanger ? 0.45 : 0.92;
+      if (now - this.lastShadowWarnTime < cooldown) return;
+      this.lastShadowWarnTime = now;
+      if (isDanger) {
+        this._tone(96, 72, 0.16, "triangle", 0.11);
+        this._tone(233.08, 207.65, 0.12, "sine", 0.055, 0.04);
+      } else {
+        this._tone(78, 66, 0.18, "sine", 0.075);
+      }
+    }
+
+    playCorniceWarning() {
+      if (!this.ctx || this.muted || this.destroyed) return;
+      const now = this.ctx.currentTime;
+      if (now - this.lastCorniceWarnTime < 0.4) return;
+      this.lastCorniceWarnTime = now;
+      this._noiseBurst(0.07, 2300, "highpass", 0.07, 0, 1.8);
+      this._tone(1480, 740, 0.09, "triangle", 0.075);
+    }
+
+    playCorniceCollapse() {
+      this._noiseBurst(0.24, 420, "lowpass", 0.2, 0, 1.0);
+      this._tone(165, 44, 0.24, "sawtooth", 0.14);
+      this._tone(92, 36, 0.28, "triangle", 0.14, 0.03);
     }
 
     playCrash() {
-      this._tone(190, 48, 0.28, "sawtooth", 0.22);
-      this._tone(420, 110, 0.18, "square", 0.1, 0.02);
+      this._noiseBurst(0.18, 1200, "bandpass", 0.18, 0, 1.0);
+      this._tone(190, 48, 0.28, "sawtooth", 0.2);
+      this._tone(420, 110, 0.18, "square", 0.09, 0.02);
     }
 
     playShadowCatch() {
-      this._tone(220, 58, 0.36, "sawtooth", 0.22);
-      this._tone(165, 45, 0.42, "triangle", 0.18, 0.05);
+      this._noiseBurst(0.28, 620, "bandpass", 0.16, 0, 1.3);
+      this._tone(220, 58, 0.38, "sawtooth", 0.21);
+      this._tone(155.56, 45, 0.44, "triangle", 0.18, 0.05);
     }
 
     playVictory(isFinal) {
+      this._noiseBurst(0.22, 1800, "highpass", 0.055, 0, 1.0);
       const notes = isFinal
-        ? [440, 554.37, 659.25, 880, 1108.73]
+        ? [440, 554.37, 659.25, 880, 1108.73, 1318.51]
         : [440, 554.37, 659.25, 880];
       notes.forEach((freq, i) => {
-        this._tone(freq, freq, 0.35, "triangle", 0.16, i * 0.09);
+        this._tone(freq, freq, isFinal && i === notes.length - 1 ? 0.55 : 0.34, "triangle", 0.15, i * 0.09);
+        this._tone(freq * 0.5, freq * 0.5, 0.32, "sine", 0.07, i * 0.09);
       });
     }
   }
@@ -1776,6 +2013,7 @@
       this.warningRatio = 0;
       this.reformProgress = 0;
       this.shakeOffset = 0;
+      this._warnSoundPlayed = false;
     }
 
     isSolid() {
@@ -1807,7 +2045,7 @@
       return Math.abs(px - cx) <= 460;
     }
 
-    update(dt, time, hazards, particles, player = null) {
+    update(dt, time, hazards, particles, player = null, audio = null) {
       this.deltaX = 0;
       this.prevX = this.x;
       if (!this.active || dt <= 0) return;
@@ -1823,6 +2061,7 @@
       if (this.state === "MOVING") {
         this.warningRatio = 0;
         this.reformProgress = 0;
+        this._warnSoundPlayed = false;
         if (this.kind === "overhead") {
           if (this._isNearPlayer(player)) {
             this.stateTimer -= dt;
@@ -1847,6 +2086,12 @@
           }
         }
       } else if (this.state === "WARNING") {
+        if (!this._warnSoundPlayed) {
+          this._warnSoundPlayed = true;
+          if (audio && this._isNearPlayer(player)) {
+            audio.playCorniceWarning();
+          }
+        }
         this.stateTimer = Math.max(0, this.stateTimer - dt);
         this.warningRatio =
           this.warningDuration > 0
@@ -1866,7 +2111,7 @@
         }
 
         if (this.stateTimer <= 0) {
-          this._collapse(hazards, particles);
+          this._collapse(hazards, particles, audio, player);
         }
       } else if (this.state === "COLLAPSED") {
         this.shakeOffset = 0;
@@ -1900,13 +2145,17 @@
       }
     }
 
-    _collapse(hazards, particles) {
+    _collapse(hazards, particles, audio = null, player = null) {
       if (!this.active) return;
       this.state = "COLLAPSED";
       this.stateTimer = this.reformDuration;
       this.warningRatio = 0;
       this.reformProgress = 0;
       this.shakeOffset = 0;
+
+      if (audio && this._isNearPlayer(player)) {
+        audio.playCorniceCollapse();
+      }
 
       const cx = this.x + this.width * 0.5;
       if (particles) {
@@ -2182,7 +2431,10 @@
       if (this._tickAngleAccum >= 0.11) {
         this._tickAngleAccum %= 0.11;
         if (this.audio) {
-          this.audio.playApertureTick();
+          const nearTick =
+            this.hasActiveTarget &&
+            Math.abs(normalizeAngle(this.angle - this.targetLightAngle)) <= this.alignTolerance * 2.2;
+          this.audio.playApertureTick(nearTick);
         }
       }
 
@@ -2241,6 +2493,7 @@
 
       if (this.lightActive && this.hasActiveTarget && !this.isAligned) {
         this.misalignedExposeTimer = Math.min(0.45, this.misalignedExposeTimer + dt * 2.6);
+        if (this.audio) this.audio.playMisalignedExpose();
       } else {
         this.misalignedExposeTimer = Math.max(0, this.misalignedExposeTimer - dt * 2.4);
       }
@@ -4545,6 +4798,7 @@
         el.addEventListener("pointerdown", (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
+          this.audio.unlock();
           if (ev.pointerType === "touch" || ev.pointerType === "pen") {
             revealTouchUI();
           }
@@ -4584,7 +4838,10 @@
       this._listen(window, "blur", clearAllTouchPointers);
       this._listen(document, "visibilitychange", () => {
         if (document.hidden) clearAllTouchPointers();
+        this.audio.onAppVisibilityChange(document.hidden);
       });
+      this._listen(window, "focus", () => this.audio.resumeIfNeeded());
+      this._listen(window, "pageshow", () => this.audio.resumeIfNeeded());
       this._clearAllTouchPointers = clearAllTouchPointers;
 
       bindTouchHold(this.ui.touchLeft, "left");
@@ -4841,7 +5098,11 @@
         this._updateHud();
       }
 
-      this.audio.setGameplayIntensity(nextState === GAME_STATES.PLAYING);
+      this.audio.setAmbienceContext(
+        nextState === GAME_STATES.PLAYING,
+        this.currentLevel,
+        this.shadow ? this.shadow.warningLevel : "CLEAR"
+      );
       this._handleResize();
 
       if (
@@ -4867,6 +5128,7 @@
     beginLoadedLevel() {
       this.resetRun();
       this.transitionAlpha = 0.85;
+      this.audio.playTransition(true);
       this.showFeedback(`SECTOR 0${this.currentLevel} ACTIVE`, 2.2);
       this.setState(GAME_STATES.PLAYING);
     }
@@ -4985,6 +5247,7 @@
     restartCurrentLevel() {
       this.resetRun();
       this.transitionAlpha = 0.78;
+      this.audio.playTransition(true);
       this.particles.spawnSnowBurst(this.player.x + 7, this.player.y + 12, 14, 95, -80);
       this.showFeedback(`SECTOR 0${this.currentLevel} RESTARTED`, 1.8);
       this.setState(GAME_STATES.PLAYING);
@@ -5202,7 +5465,7 @@
           this.elapsedPlayTime += stepDt;
 
           for (let i = 0; i < this.cornices.length; i++) {
-            this.cornices[i].update(stepDt, this.elapsedPlayTime, this.hazards, this.particles, this.player);
+            this.cornices[i].update(stepDt, this.elapsedPlayTime, this.hazards, this.particles, this.player, this.audio);
           }
 
           for (let i = this.hazards.length - 1; i >= 0; i--) {
@@ -5293,6 +5556,15 @@
           }
 
           this.shadow.update(stepDt, this.elapsedPlayTime, this.player);
+          if (
+            this.shadow.active &&
+            (this.shadow.warningLevel === "APPROACHING" || this.shadow.warningLevel === "DANGER")
+          ) {
+            this.audio.playShadowWarning(this.shadow.warningLevel);
+          }
+          if (this.shadow.warningLevel !== this.audio.shadowWarningState) {
+            this.audio.setAmbienceContext(true, this.currentLevel, this.shadow.warningLevel);
+          }
           if (this.shadow.checkCollision(this.player)) {
             this.audio.playShadowCatch();
             this.particles.spawnSnowBurst(
