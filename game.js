@@ -1511,12 +1511,20 @@
       this.bladeRotation = this.unwrappedAngle * 0.55 + (1 - this.openAmount) * 0.62;
       this.innerBladeRotation = -this.unwrappedAngle * 0.95 - (1 - this.openAmount) * 0.52;
       this.exposureRemaining = this.exposureMax;
+      this.activeExposureTime = 0;
+      this.lastExposedTargetId = null;
       this.fToggled = false;
+      this._pendingToggleF = false;
+      this._requireExposeRelease = false;
       this.lightActive = false;
+      this.lastExposeDt = 0;
       this.isAligned = false;
       this.alignmentQuality = 0;
       this.angleDiff = 0;
       this.hasActiveTarget = false;
+      this.hasTargetInRange = false;
+      this.activeTargetId = null;
+      this.activeTargetPos = null;
       this.aimMode = "keyboard";
       this.rotHoldTime = 0;
       this._tickAngleAccum = 0;
@@ -1526,11 +1534,18 @@
       this.locked = false;
     }
 
+    queueExposureToggle() {
+      if (!this.locked && this.exposureRemaining > 0) {
+        this._pendingToggleF = true;
+      }
+    }
+
     setLocked(locked) {
       this.locked = Boolean(locked);
       if (this.locked) {
         this.rotHoldTime = 0;
-        this.closeShutter();
+        this._pendingToggleF = false;
+        this.closeShutter(false);
       }
     }
 
@@ -1557,11 +1572,22 @@
       const wasAligned = this.isAligned;
       const wasLightActive = this.lightActive;
 
-      if (targetSilhouette) {
+      if (targetSilhouette && !targetSilhouette.captured) {
         this.targetLightAngle = targetSilhouette.lightAngle;
         this.hasActiveTarget = true;
+        this.activeTargetId = targetSilhouette.id;
+        this.activeTargetPos = targetSilhouette.getCenter();
+        this.hasTargetInRange = targetSilhouette.isPlayerInRange(player);
       } else {
         this.hasActiveTarget = false;
+        this.activeTargetId = null;
+        this.activeTargetPos = null;
+        this.hasTargetInRange = false;
+      }
+
+      if (this.lastExposedTargetId !== null && this.lastExposedTargetId !== this.activeTargetId) {
+        this.activeExposureTime = 0;
+        this.lastExposedTargetId = this.activeTargetId;
       }
 
       const rotAxis = input.getApertureAxis();
@@ -1598,20 +1624,34 @@
         }
       }
 
-      if (input.consumePressed("KeyF") && this.exposureRemaining > 0) {
-        this.fToggled = !this.fToggled;
+      const holdInputActive = input.mouse.isDown || input.touch.expose;
+      if (!holdInputActive) {
+        this._requireExposeRelease = false;
       }
 
-      const wantsLight = this.fToggled || input.mouse.isDown || input.touch.expose;
+      const fPressed = this._pendingToggleF || input.consumePressed("KeyF");
+      this._pendingToggleF = false;
+      if (fPressed && this.exposureRemaining > 0) {
+        this.fToggled = !this.fToggled;
+        this._requireExposeRelease = false;
+      }
+
+      const wantsLight =
+        this.fToggled || (holdInputActive && !this._requireExposeRelease);
       if (wantsLight && this.exposureRemaining > 0) {
+        // Credit exact sub-step remainder so final capture millisecond is never dropped
+        const usedDt = Math.min(dt, this.exposureRemaining);
         this.lightActive = true;
-        this.exposureRemaining = Math.max(0, this.exposureRemaining - dt);
-        if (this.exposureRemaining <= 0) {
-          this.fToggled = false;
-          this.lightActive = false;
-        }
+        this.lastExposeDt = usedDt;
+        this.exposureRemaining = Math.max(0, this.exposureRemaining - usedDt);
+        this.activeExposureTime += usedDt;
+        this.lastExposedTargetId = this.activeTargetId;
       } else {
         this.lightActive = false;
+        this.lastExposeDt = 0;
+        if (this.exposureRemaining <= 0) {
+          this.fToggled = false;
+        }
       }
 
       if (this.lightActive !== wasLightActive && this.audio) {
@@ -1653,9 +1693,15 @@
       this.innerBladeRotation += (targetInnerRot - this.innerBladeRotation) * bladeEase;
     }
 
-    closeShutter() {
+    closeShutter(requireRelease = false) {
       this.fToggled = false;
       this.lightActive = false;
+      this.lastExposeDt = 0;
+      this.activeExposureTime = 0;
+      this.misalignedExposeTimer = 0;
+      if (requireRelease) {
+        this._requireExposeRelease = true;
+      }
     }
 
     render(ctx, cameraX, player, time, interpAlpha = 1) {
@@ -1686,18 +1732,25 @@
       ctx.arc(sx, sy, glowR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Active animated volumetric light beam
+      // Active animated volumetric light beam (only reaches full resonance when locked & target in range)
       if (this.lightActive) {
-        const beamLen = 122;
-        const spread = this.shutterTier === 2 ? 0.17 : 0.22;
+        const focusedHit = this.hasActiveTarget && this.hasTargetInRange && this.isAligned;
+        const beamLen = focusedHit ? CONFIG.SILHOUETTE_RANGE + 8 : 88;
+        const spread = focusedHit
+          ? (this.shutterTier === 2 ? 0.14 : 0.18)
+          : (this.shutterTier === 2 ? 0.20 : 0.25);
         const grad = ctx.createRadialGradient(sx, sy, 4, sx, sy, beamLen);
-        if (this.isAligned) {
-          grad.addColorStop(0, "rgba(165, 255, 235, 0.64)");
-          grad.addColorStop(0.55, "rgba(82, 235, 255, 0.28)");
+        if (focusedHit) {
+          grad.addColorStop(0, "rgba(175, 255, 238, 0.72)");
+          grad.addColorStop(0.55, "rgba(82, 235, 255, 0.34)");
           grad.addColorStop(1, "rgba(82, 235, 255, 0)");
+        } else if (this.isAligned) {
+          grad.addColorStop(0, "rgba(120, 235, 255, 0.32)");
+          grad.addColorStop(0.55, "rgba(82, 200, 255, 0.12)");
+          grad.addColorStop(1, "rgba(82, 200, 255, 0)");
         } else {
-          grad.addColorStop(0, "rgba(255, 145, 115, 0.42)");
-          grad.addColorStop(0.55, "rgba(255, 175, 90, 0.15)");
+          grad.addColorStop(0, "rgba(255, 130, 115, 0.38)");
+          grad.addColorStop(0.55, "rgba(255, 165, 90, 0.13)");
           grad.addColorStop(1, "rgba(255, 140, 80, 0)");
         }
         ctx.fillStyle = grad;
@@ -1708,13 +1761,15 @@
         ctx.fill();
 
         // Animated light caustic ray streaks inside active cone
-        ctx.strokeStyle = this.isAligned
-          ? "rgba(180, 255, 240, 0.42)"
-          : "rgba(255, 165, 130, 0.30)";
+        ctx.strokeStyle = focusedHit
+          ? "rgba(195, 255, 245, 0.48)"
+          : this.isAligned
+            ? "rgba(130, 235, 255, 0.24)"
+            : "rgba(255, 165, 130, 0.26)";
         ctx.lineWidth = 1;
         for (let r = -1; r <= 1; r++) {
           const rayA = this.angle + r * spread * 0.48;
-          const pulseLen = 78 + Math.sin(time * 9 + r * 2) * 18;
+          const pulseLen = (focusedHit ? 88 : 58) + Math.sin(time * 9 + r * 2) * 14;
           ctx.beginPath();
           ctx.moveTo(sx + Math.cos(rayA) * 8, sy + Math.sin(rayA) * 8);
           ctx.lineTo(sx + Math.cos(rayA) * pulseLen, sy + Math.sin(rayA) * pulseLen);
@@ -1916,8 +1971,12 @@
 
     reset() {
       this.captureProgress = 0;
+      this.displayProgress = 0;
+      this.captureElapsed = 0;
       this.captured = false;
       this.captureFlashTimer = 0;
+      this.captureAnimProgress = 0;
+      this.isReceivingBeam = false;
     }
 
     getCenter() {
@@ -1931,13 +1990,30 @@
       return Math.hypot(pcx - tc.x, pcy - tc.y) <= CONFIG.SILHOUETTE_RANGE;
     }
 
+    canCapture(player, aperture) {
+      if (this.captured) return false;
+      if (!aperture || !aperture.lightActive || !aperture.isAligned) return false;
+      if (aperture.activeTargetId !== null && aperture.activeTargetId !== this.id) return false;
+      return this.isPlayerInRange(player);
+    }
+
     update(dt, player, aperture, particles) {
       this.captureFlashTimer = Math.max(0, this.captureFlashTimer - dt);
-      if (this.captured) return false;
+      if (this.captured) {
+        this.isReceivingBeam = false;
+        this.captureAnimProgress = Math.min(1, this.captureAnimProgress + dt / 0.55);
+        this.displayProgress = 1;
+        return false;
+      }
 
       const inRange = this.isPlayerInRange(player);
-      if (inRange && aperture.isAligned && aperture.lightActive) {
-        this.captureProgress = Math.min(1, this.captureProgress + dt / this.captureDuration);
+      const receiving = this.canCapture(player, aperture);
+      this.isReceivingBeam = receiving;
+
+      if (receiving) {
+        const exposeDt = aperture.lastExposeDt > 0 ? aperture.lastExposeDt : dt;
+        this.captureElapsed = Math.min(this.captureDuration, this.captureElapsed + exposeDt);
+        this.captureProgress = Math.min(1, this.captureElapsed / this.captureDuration);
 
         if (Math.random() < 0.45) {
           const tc = this.getCenter();
@@ -1951,19 +2027,30 @@
           );
         }
 
-        if (this.captureProgress >= 1) {
+        if (this.captureProgress >= 1 - 1e-6) {
           this.captured = true;
+          this.isReceivingBeam = false;
+          this.captureProgress = 1;
+          this.displayProgress = 1;
+          this.captureElapsed = this.captureDuration;
           this.captureFlashTimer = 1.25;
+          this.captureAnimProgress = 0;
           const tc = this.getCenter();
           particles.spawnLightPulse(tc.x, tc.y, "#8cffda");
           particles.spawnSnowBurst(tc.x, tc.y, 18, 120, -90, "#9effea");
           particles.spawnFloatingText(tc.x, tc.y - 26, "SILHOUETTE CAPTURED!", "#8cffda");
           return true;
         }
-      } else if (this.captureProgress > 0 && !this.captured) {
-        this.captureProgress = Math.max(0, this.captureProgress - dt * 0.18);
+      } else if (!inRange && this.captureProgress > 0) {
+        // Leaving valid range clears stalled partial capture timer cleanly
+        this.captureElapsed = Math.max(0, this.captureElapsed - dt * this.captureDuration * 0.45);
+        this.captureProgress = Math.max(0, this.captureElapsed / this.captureDuration);
+      } else if (this.captureProgress > 0) {
+        this.captureElapsed = Math.max(0, this.captureElapsed - dt * this.captureDuration * 0.16);
+        this.captureProgress = Math.max(0, this.captureElapsed / this.captureDuration);
       }
 
+      this.displayProgress += (this.captureProgress - this.displayProgress) * (1 - Math.exp(-18 * dt));
       return false;
     }
 
@@ -1983,15 +2070,25 @@
       ctx.globalCompositeOperation = "lighter";
       const shaftGrad = ctx.createLinearGradient(topX, topY, sx, centerY);
       if (this.captured) {
-        shaftGrad.addColorStop(0, "rgba(110, 255, 200, 0.04)");
-        shaftGrad.addColorStop(1, "rgba(110, 255, 200, 0.24)");
+        shaftGrad.addColorStop(0, "rgba(110, 255, 200, 0.05)");
+        shaftGrad.addColorStop(1, "rgba(110, 255, 200, 0.30)");
       } else {
         shaftGrad.addColorStop(0, "rgba(255, 230, 145, 0.03)");
-        shaftGrad.addColorStop(0.7, "rgba(130, 238, 255, 0.14)");
-        shaftGrad.addColorStop(1, "rgba(130, 238, 255, 0.28)");
+        shaftGrad.addColorStop(0.7, "rgba(130, 238, 255, 0.15)");
+        shaftGrad.addColorStop(1, "rgba(130, 238, 255, 0.30)");
       }
       ctx.strokeStyle = shaftGrad;
       ctx.lineWidth = 14 + Math.sin(time * 3.2) * 2;
+      ctx.beginPath();
+      ctx.moveTo(topX, topY);
+      ctx.lineTo(sx, centerY);
+      ctx.stroke();
+
+      // Inner bright directional skylight filament
+      ctx.strokeStyle = this.captured
+        ? "rgba(165, 255, 225, 0.28)"
+        : "rgba(255, 238, 175, 0.22)";
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(topX, topY);
       ctx.lineTo(sx, centerY);
@@ -2001,41 +2098,65 @@
         const t = (time * 0.55 + i * 0.25) % 1;
         const px = topX + (sx - topX) * t;
         const py = topY + (centerY - topY) * t;
-        ctx.fillStyle = this.captured ? "rgba(135, 255, 215, 0.7)" : "rgba(255, 232, 160, 0.85)";
+        ctx.fillStyle = this.captured ? "rgba(135, 255, 215, 0.72)" : "rgba(255, 232, 160, 0.85)";
         ctx.fillRect(Math.round(px - 1), Math.round(py - 1), 2, 2);
       }
       ctx.restore();
+
+      // Post-capture smooth floating lift & crystallization glow
+      const liftY = this.captured
+        ? -Math.round(Math.sin(Math.min(1, this.captureAnimProgress) * Math.PI * 0.5) * 3)
+        : 0;
 
       ctx.fillStyle = "#0e2c4f";
       ctx.fillRect(sx - 12, sy - 40, 24, 40);
       ctx.fillStyle = "#1a4d7d";
       ctx.fillRect(sx - 10, sy - 38, 20, 36);
-      ctx.fillStyle = this.captured ? "rgba(110, 255, 205, 0.28)" : "rgba(92, 230, 255, 0.16)";
+      ctx.fillStyle = this.captured
+        ? `rgba(110, 255, 205, ${(0.22 + 0.16 * this.captureAnimProgress).toFixed(2)})`
+        : "rgba(92, 230, 255, 0.16)";
       ctx.fillRect(sx - 8, sy - 36, 16, 32);
 
+      // Rising capture fill backdrop inside ice prism
+      if (!this.captured && this.displayProgress > 0.01) {
+        const fillH = Math.round(32 * this.displayProgress);
+        ctx.fillStyle = "rgba(110, 255, 200, 0.28)";
+        ctx.fillRect(sx - 8, sy - 4 - fillH, 16, fillH);
+      }
+
       ctx.fillStyle = this.captured ? "#b5ffea" : "#061426";
-      ctx.fillRect(sx - 3, sy - 33, 6, 6);
-      ctx.fillRect(sx - 4, sy - 26, 8, 12);
-      ctx.fillRect(sx - 4, sy - 14, 3, 9);
-      ctx.fillRect(sx + 1, sy - 14, 3, 9);
+      ctx.fillRect(sx - 3, sy - 33 + liftY, 6, 6);
+      ctx.fillRect(sx - 4, sy - 26 + liftY, 8, 12);
+      ctx.fillRect(sx - 4, sy - 14 + liftY, 3, 9);
+      ctx.fillRect(sx + 1, sy - 14 + liftY, 3, 9);
 
       ctx.fillStyle = this.captured ? "#ffffff" : "#4cd9ff";
-      ctx.fillRect(sx - 1, sy - 31, 2, 2);
+      ctx.fillRect(sx - 1, sy - 31 + liftY, 2, 2);
 
-      // Resonance capture beam with animated energy packets
+      // Resonance capture beam reaches ONLY the valid active target in range when aligned
       const inRange = this.isPlayerInRange(player);
-      if (!this.captured && inRange && aperture.isAligned && aperture.lightActive) {
+      const validReceiving = this.canCapture(player, aperture);
+      if (validReceiving) {
         const ac = aperture.getCenter(player);
         const ax = Math.round(ac.x - cameraX);
         const ay = Math.round(ac.y);
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
-        ctx.strokeStyle = "rgba(120, 255, 220, 0.85)";
+        ctx.strokeStyle = "rgba(120, 255, 220, 0.88)";
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(ax, ay);
         ctx.lineTo(sx, centerY);
         ctx.stroke();
+
+        // Target impact bloom
+        const hitGrad = ctx.createRadialGradient(sx, centerY, 2, sx, centerY, 22);
+        hitGrad.addColorStop(0, "rgba(195, 255, 240, 0.72)");
+        hitGrad.addColorStop(1, "rgba(110, 255, 200, 0)");
+        ctx.fillStyle = hitGrad;
+        ctx.beginPath();
+        ctx.arc(sx, centerY, 22, 0, Math.PI * 2);
+        ctx.fill();
 
         for (let p = 0; p < 3; p++) {
           const pt = (time * 2.4 + p * 0.33) % 1;
@@ -2048,14 +2169,17 @@
       }
 
       if (!this.captured && inRange) {
-        ctx.strokeStyle = "rgba(92, 230, 255, 0.28)";
+        const exposingMisaligned = aperture.lightActive && !aperture.isAligned;
+        ctx.strokeStyle = exposingMisaligned
+          ? "rgba(255, 107, 139, 0.55)"
+          : "rgba(92, 230, 255, 0.28)";
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(sx, centerY, 20, 0, Math.PI * 2);
         ctx.stroke();
 
-        if (this.captureProgress > 0) {
-          ctx.strokeStyle = "#6effc8";
+        if (this.displayProgress > 0.005) {
+          ctx.strokeStyle = validReceiving ? "#6effc8" : "#ffd166";
           ctx.lineWidth = 2.5;
           ctx.beginPath();
           ctx.arc(
@@ -2063,20 +2187,21 @@
             centerY,
             20,
             -Math.PI * 0.5,
-            -Math.PI * 0.5 + Math.PI * 2 * this.captureProgress
+            -Math.PI * 0.5 + Math.PI * 2 * this.displayProgress
           );
           ctx.stroke();
         }
       }
 
       if (this.captureFlashTimer > 0) {
-        const a = Math.min(1, this.captureFlashTimer);
+        const p = Math.min(1, (1.25 - this.captureFlashTimer) / 1.25);
+        const a = Math.max(0, 1 - p);
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
         ctx.strokeStyle = `rgba(140, 255, 220, ${a.toFixed(2)})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(sx, centerY, 22 + (1.25 - this.captureFlashTimer) * 24, 0, Math.PI * 2);
+        ctx.arc(sx, centerY, 22 + p * 28, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -3635,10 +3760,10 @@
       if (this.state === GAME_STATES.PLAYING) {
         // Latch edge inputs before fixed-step physics so fast/slow frame rates never drop or double-fire
         this.player.queueJumpInput(this.input);
-        if (this.input.consumePressed("KeyF") && this.aperture.exposureRemaining > 0) {
-          this.aperture.fToggled = !this.aperture.fToggled;
+        if (this.input.consumePressed("KeyF")) {
+          this.aperture.queueExposureToggle();
         }
-        if (this.input.mouse.inCanvas && this.input.mouse.movedThisFrame) {
+        if (this.input.mouse.inCanvas && (this.input.mouse.movedThisFrame || this.input.mouse.justClicked)) {
           this.aperture.aimMode = "mouse";
         }
 
@@ -3695,7 +3820,7 @@
           for (const s of this.silhouettes) {
             const justCaptured = s.update(stepDt, this.player, this.aperture, this.particles);
             if (justCaptured) {
-              this.aperture.closeShutter();
+              this.aperture.closeShutter(true);
               this.audio.playCapture();
               const nowCaptured = this.silhouettes.filter((item) => item.captured).length;
               if (nowCaptured === this.silhouettes.length) {
@@ -3707,9 +3832,11 @@
           }
 
           const capturedCount = this.silhouettes.filter((s) => s.captured).length;
-          this.exitPortal.unlocked = capturedCount === this.silhouettes.length;
+          this.exitPortal.unlocked =
+            this.silhouettes.length > 0 && capturedCount === this.silhouettes.length;
 
           if (!this.exitPortal.unlocked && this.aperture.exposureRemaining <= 0) {
+            this.aperture.closeShutter(true);
             this.audio.playCrash();
             this._triggerFail(
               "EXPOSURE DEPLETED",
@@ -3850,9 +3977,16 @@
             ? "All silhouettes captured! Enter the glowing Exit Aperture ahead."
             : "All 3 silhouettes captured! Reach the Summit Exit Portal for Final Victory.";
       } else if (nearest && nearest.isPlayerInRange(this.player)) {
-        objectiveText = !this.aperture.isAligned
-          ? "Rotate iris [Q/E or Mouse] to align with the yellow skylight marker."
-          : "Aligned! Press [F] or hold [Click] to expose and capture silhouette.";
+        if (!this.aperture.isAligned) {
+          objectiveText = this.aperture.lightActive
+            ? "Misaligned beam! Rotate [Q/E or Mouse] into the yellow skylight arc."
+            : "Rotate iris [Q/E or Mouse] to align with the yellow skylight marker.";
+        } else if (nearest.captureProgress > 0 && this.aperture.lightActive) {
+          const pct = Math.round(nearest.captureProgress * 100);
+          objectiveText = `Capturing Silhouette #${nearest.id}... ${pct}% — hold steady!`;
+        } else {
+          objectiveText = "Aligned! Press [F] or hold [Click] to expose and capture silhouette.";
+        }
       } else if (this.currentLevel === 2) {
         objectiveText = `Capture ${totalCount - capturedCount} remaining silhouette(s). Evade moving cornices & your 3s shadow.`;
       } else if (capturedCount === 0) {
