@@ -8,18 +8,25 @@
     WIDTH: 640,
     HEIGHT: 360,
     WORLD_HEIGHT: 360,
+    FIXED_DT: 1 / 120,
     MAX_DT: 0.05,
-    GRAVITY: 1260,
+    GRAVITY: 1280,
+    FALL_GRAVITY_MULT: 1.22,
+    APEX_GRAVITY_MULT: 0.78,
+    APEX_SPEED_THRESHOLD: 62,
     MAX_FALL_SPEED: 580,
     MOVE_SPEED: 182,
-    GROUND_ACCEL: 1750,
-    GROUND_FRICTION: 1500,
-    AIR_ACCEL: 1180,
-    AIR_DRAG: 340,
-    JUMP_VELOCITY: -408,
+    GROUND_ACCEL: 1680,
+    GROUND_TURN_ACCEL: 2850,
+    GROUND_FRICTION: 1620,
+    AIR_ACCEL: 1380,
+    AIR_TURN_ACCEL: 1740,
+    AIR_DRAG: 380,
+    JUMP_VELOCITY: -410,
     JUMP_CUT_MULTIPLIER: 0.52,
-    COYOTE_TIME: 0.09,
-    JUMP_BUFFER_TIME: 0.1,
+    JUMP_MIN_CUT_VY: -110,
+    COYOTE_TIME: 0.105,
+    JUMP_BUFFER_TIME: 0.12,
     SNOW_COUNT: 130,
     MOTE_COUNT: 34,
     APERTURE_ROT_SPEED: 2.45,
@@ -309,6 +316,7 @@
     _bindEvents() {
       window.addEventListener("keydown", (event) => {
         if (this.onUserGesture) this.onUserGesture();
+        if (event.repeat) return;
 
         const gameKeys = [
           "Space",
@@ -397,6 +405,14 @@
 
     wasPressed(code) {
       return this.keysPressed.has(code);
+    }
+
+    consumePressed(code) {
+      const pressed = this.keysPressed.has(code);
+      if (pressed) {
+        this.keysPressed.delete(code);
+      }
+      return pressed;
     }
 
     wasReleased(code) {
@@ -1287,7 +1303,7 @@
         this.audio.playApertureTick();
       }
 
-      if (input.wasPressed("KeyF") && this.exposureRemaining > 0) {
+      if (input.consumePressed("KeyF") && this.exposureRemaining > 0) {
         this.fToggled = !this.fToggled;
       }
 
@@ -1804,9 +1820,11 @@
       );
     }
 
-    render(ctx, cameraX, time) {
-      const drawX = Math.round(this.x - cameraX);
-      const drawY = Math.round(this.y);
+    render(ctx, cameraX, time, interpAlpha = 1) {
+      const renderX = this.prevX + (this.x - this.prevX) * interpAlpha;
+      const renderY = this.prevY + (this.y - this.prevY) * interpAlpha;
+      const drawX = Math.round(renderX - cameraX);
+      const drawY = Math.round(renderY);
       const centerX = drawX + Math.floor(this.width * 0.5);
 
       if (!this.active) {
@@ -1998,13 +2016,18 @@
     reset() {
       this.x = this.spawnX;
       this.y = this.spawnY;
+      this.prevX = this.spawnX;
+      this.prevY = this.spawnY;
       this.vx = 0;
       this.vy = 0;
       this.facing = 1;
       this.onGround = true;
       this.standingPlatform = null;
+      this.airTime = 0;
       this.coyoteTimer = CONFIG.COYOTE_TIME;
+      this.canCoyoteJump = true;
       this.jumpBufferTimer = 0;
+      this.jumpCutApplied = false;
       this.animState = "idle";
       this.animTimer = 0;
       this.stepParticleTimer = 0;
@@ -2012,8 +2035,16 @@
       this.fellInCrevasse = false;
     }
 
+    queueJumpInput(input) {
+      if (input.consumePressed("Space")) {
+        this.jumpBufferTimer = CONFIG.JUMP_BUFFER_TIME;
+      }
+    }
+
     update(dt, input, solidPlatforms, particles) {
       const wasOnGround = this.onGround;
+      this.prevX = this.x;
+      this.prevY = this.y;
 
       if (this.onGround && this.standingPlatform && this.standingPlatform.isSolid()) {
         this.x += this.standingPlatform.deltaX || 0;
@@ -2024,7 +2055,11 @@
         this.facing = moveInput;
       }
 
-      const accel = this.onGround ? CONFIG.GROUND_ACCEL : CONFIG.AIR_ACCEL;
+      // Responsive ground/air acceleration with crisp turnaround boost & smooth deceleration
+      const isReversing = moveInput !== 0 && this.vx !== 0 && Math.sign(this.vx) !== moveInput;
+      const accel = this.onGround
+        ? (isReversing ? CONFIG.GROUND_TURN_ACCEL : CONFIG.GROUND_ACCEL)
+        : (isReversing ? CONFIG.AIR_TURN_ACCEL : CONFIG.AIR_ACCEL);
       const drag = this.onGround ? CONFIG.GROUND_FRICTION : CONFIG.AIR_DRAG;
 
       if (moveInput !== 0) {
@@ -2041,33 +2076,53 @@
         }
       }
 
+      // Coyote time & air time tracking (only reusable after touching ground)
       if (this.onGround) {
         this.coyoteTimer = CONFIG.COYOTE_TIME;
+        this.canCoyoteJump = true;
+        this.airTime = 0;
       } else {
+        this.airTime += dt;
         this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
       }
 
-      if (input.wasPressed("Space")) {
+      if (input.consumePressed("Space")) {
         this.jumpBufferTimer = CONFIG.JUMP_BUFFER_TIME;
-      } else {
-        this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
       }
 
-      if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
+      // Reliable jump execution (prevents unintended repeated jumps via canCoyoteJump & buffer clear)
+      if (this.jumpBufferTimer > 0 && (this.onGround || (this.canCoyoteJump && this.coyoteTimer > 0))) {
         this.vy = CONFIG.JUMP_VELOCITY;
         this.onGround = false;
         this.standingPlatform = null;
         this.coyoteTimer = 0;
+        this.canCoyoteJump = false;
         this.jumpBufferTimer = 0;
+        this.jumpCutApplied = false;
         particles.spawnSnowBurst(this.x + this.width * 0.5, this.y + this.height, 9, 80, -70);
         if (this.audio) this.audio.playJump();
+      } else {
+        this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
       }
 
-      if (input.wasReleased("Space") && this.vy < -90) {
+      // Responsive variable jump-height control (applied once per jump on early Space release)
+      if (!input.isDown("Space") && !this.jumpCutApplied && this.vy < CONFIG.JUMP_MIN_CUT_VY) {
         this.vy *= CONFIG.JUMP_CUT_MULTIPLIER;
+        this.jumpCutApplied = true;
       }
 
-      this.vy = Math.min(CONFIG.MAX_FALL_SPEED, this.vy + CONFIG.GRAVITY * dt);
+      // Refined gravity curve: lighter near apex for air control, crisper descent, trapezoidal integration
+      let gravityMult = 1.0;
+      if (!this.onGround) {
+        if (Math.abs(this.vy) < CONFIG.APEX_SPEED_THRESHOLD) {
+          gravityMult = CONFIG.APEX_GRAVITY_MULT;
+        } else if (this.vy > 0) {
+          gravityMult = CONFIG.FALL_GRAVITY_MULT;
+        }
+      }
+
+      const prevVy = this.vy;
+      this.vy = Math.min(CONFIG.MAX_FALL_SPEED, this.vy + CONFIG.GRAVITY * gravityMult * dt);
 
       this.x += this.vx * dt;
       if (this.x < 8) {
@@ -2094,7 +2149,7 @@
         }
       }
 
-      this.y += this.vy * dt;
+      this.y += (prevVy + this.vy) * 0.5 * dt;
       this.onGround = false;
       this.standingPlatform = null;
 
@@ -2116,7 +2171,7 @@
         }
       }
 
-      if (!wasOnGround && this.onGround) {
+      if (!wasOnGround && this.onGround && this.airTime >= 0.045) {
         this.landSquashTimer = 0.1;
         particles.spawnSnowBurst(this.x + this.width * 0.5, this.y + this.height, 7, 70, -45);
         if (this.audio) this.audio.playLand();
@@ -2160,9 +2215,11 @@
       }
     }
 
-    render(ctx, cameraX, time) {
-      const drawX = Math.round(this.x - cameraX);
-      const drawY = Math.round(this.y);
+    render(ctx, cameraX, time, interpAlpha = 1) {
+      const renderX = this.prevX + (this.x - this.prevX) * interpAlpha;
+      const renderY = this.prevY + (this.y - this.prevY) * interpAlpha;
+      const drawX = Math.round(renderX - cameraX);
+      const drawY = Math.round(renderY);
       const centerX = drawX + Math.floor(this.width * 0.5);
 
       ctx.save();
@@ -2383,6 +2440,8 @@
       this.ambientTime = 0;
       this.levelBannerTimer = 0;
       this.transitionAlpha = 0;
+      this.physicsAccumulator = 0;
+      this.interpAlpha = 1;
       this.lastTimestamp = 0;
 
       this._bindUIEvents();
@@ -2646,6 +2705,8 @@
 
     resetRun() {
       this.elapsedPlayTime = 0;
+      this.physicsAccumulator = 0;
+      this.interpAlpha = 1;
       this.levelBannerTimer = 2.4;
       this.player.reset();
       this.aperture.reset();
@@ -2811,96 +2872,114 @@
       this.transitionAlpha = Math.max(0, this.transitionAlpha - dt * 1.9);
 
       if (this.state === GAME_STATES.PLAYING) {
-        this.elapsedPlayTime += dt;
-        this.levelBannerTimer = Math.max(0, this.levelBannerTimer - dt);
-
-        for (const cornice of this.cornices) {
-          cornice.update(dt, this.ambientTime, this.hazards, this.particles);
+        // Latch edge inputs before fixed-step physics so fast/slow frame rates never drop or double-fire
+        this.player.queueJumpInput(this.input);
+        if (this.input.consumePressed("KeyF") && this.aperture.exposureRemaining > 0) {
+          this.aperture.fToggled = !this.aperture.fToggled;
+        }
+        if (this.input.mouse.inCanvas && this.input.mouse.movedThisFrame) {
+          this.aperture.aimMode = "mouse";
         }
 
-        for (let i = this.hazards.length - 1; i >= 0; i--) {
-          const hazard = this.hazards[i];
-          hazard.update(dt, this.solidPlatforms, this.particles);
-          if (hazard.dead) {
-            this.hazards.splice(i, 1);
-            continue;
+        const prevCamX = this.camera.x;
+        this.levelBannerTimer = Math.max(0, this.levelBannerTimer - dt);
+        this.physicsAccumulator += dt;
+
+        while (this.physicsAccumulator >= CONFIG.FIXED_DT - 1e-6) {
+          const stepDt = CONFIG.FIXED_DT;
+          this.physicsAccumulator = Math.max(0, this.physicsAccumulator - stepDt);
+          this.elapsedPlayTime += stepDt;
+
+          for (const cornice of this.cornices) {
+            cornice.update(stepDt, this.ambientTime, this.hazards, this.particles);
           }
-          if (hazard.overlapsPlayer(this.player)) {
+
+          for (let i = this.hazards.length - 1; i >= 0; i--) {
+            const hazard = this.hazards[i];
+            hazard.update(stepDt, this.solidPlatforms, this.particles);
+            if (hazard.dead) {
+              this.hazards.splice(i, 1);
+              continue;
+            }
+            if (hazard.overlapsPlayer(this.player)) {
+              this.audio.playCrash();
+              this.particles.spawnSnowBurst(
+                this.player.x + 7,
+                this.player.y + 8,
+                16,
+                110,
+                -80,
+                "#ffd166"
+              );
+              this._triggerFail(
+                "CRUSHED BY CORNICE ICE",
+                "Watch for shaking fracture warnings and avoid falling snow and ice shards."
+              );
+              return;
+            }
+          }
+
+          this.player.update(stepDt, this.input, this.solidPlatforms, this.particles);
+          if (this.player.fellInCrevasse) {
             this.audio.playCrash();
-            this.particles.spawnSnowBurst(
-              this.player.x + 7,
-              this.player.y + 8,
-              16,
-              110,
-              -80,
-              "#ffd166"
-            );
+            this._triggerFail("CREVASSE FALL", "You slipped into a glacial fissure. Press R or Retry.");
+            return;
+          }
+
+          const activeTarget = this._getNearestUncapturedSilhouette();
+          this.aperture.update(stepDt, this.input, this.player, this.camera.x, activeTarget);
+
+          for (const s of this.silhouettes) {
+            const justCaptured = s.update(stepDt, this.player, this.aperture, this.particles);
+            if (justCaptured) {
+              this.aperture.closeShutter();
+              this.audio.playCapture();
+            }
+          }
+
+          const capturedCount = this.silhouettes.filter((s) => s.captured).length;
+          this.exitPortal.unlocked = capturedCount === this.silhouettes.length;
+
+          if (!this.exitPortal.unlocked && this.aperture.exposureRemaining <= 0) {
+            this.audio.playCrash();
             this._triggerFail(
-              "CRUSHED BY CORNICE ICE",
-              "Watch for shaking fracture warnings and avoid falling snow and ice shards."
+              "EXPOSURE DEPLETED",
+              "Light exposure timer reached 0.0s before all silhouettes were captured."
             );
             return;
           }
-        }
 
-        this.player.update(dt, this.input, this.solidPlatforms, this.particles);
-        if (this.player.fellInCrevasse) {
-          this.audio.playCrash();
-          this._triggerFail("CREVASSE FALL", "You slipped into a glacial fissure. Press R or Retry.");
-          return;
-        }
-
-        const activeTarget = this._getNearestUncapturedSilhouette();
-        this.aperture.update(dt, this.input, this.player, this.camera.x, activeTarget);
-
-        for (const s of this.silhouettes) {
-          const justCaptured = s.update(dt, this.player, this.aperture, this.particles);
-          if (justCaptured) {
-            this.aperture.closeShutter();
-            this.audio.playCapture();
+          this.shadow.update(stepDt, this.elapsedPlayTime, this.player);
+          if (this.shadow.checkCollision(this.player)) {
+            this.audio.playShadowCatch();
+            this.particles.spawnSnowBurst(
+              this.player.x + 7,
+              this.player.y + 12,
+              18,
+              120,
+              -90,
+              "#ff5c7f"
+            );
+            this._triggerFail(
+              "SHADOW INTERCEPTION",
+              "Your 3-second delayed shadow caught up with you on the icefield."
+            );
+            return;
           }
+
+          if (this.exitPortal.checkPlayerReached(this.player)) {
+            this._triggerLevelComplete();
+            return;
+          }
+
+          this.camera.update(stepDt, this.player);
         }
 
-        const capturedCount = this.silhouettes.filter((s) => s.captured).length;
-        this.exitPortal.unlocked = capturedCount === this.silhouettes.length;
-
-        if (!this.exitPortal.unlocked && this.aperture.exposureRemaining <= 0) {
-          this.audio.playCrash();
-          this._triggerFail(
-            "EXPOSURE DEPLETED",
-            "Light exposure timer reached 0.0s before all silhouettes were captured."
-          );
-          return;
-        }
-
-        this.shadow.update(dt, this.elapsedPlayTime, this.player);
-        if (this.shadow.checkCollision(this.player)) {
-          this.audio.playShadowCatch();
-          this.particles.spawnSnowBurst(
-            this.player.x + 7,
-            this.player.y + 12,
-            18,
-            120,
-            -90,
-            "#ff5c7f"
-          );
-          this._triggerFail(
-            "SHADOW INTERCEPTION",
-            "Your 3-second delayed shadow caught up with you on the icefield."
-          );
-          return;
-        }
-
-        if (this.exitPortal.checkPlayerReached(this.player)) {
-          this._triggerLevelComplete();
-          return;
-        }
-
-        this.camera.update(dt, this.player);
+        this.interpAlpha = this.physicsAccumulator / CONFIG.FIXED_DT;
         this.particles.update(
           dt,
           this.ambientTime,
-          this.camera.getDeltaX(),
+          this.camera.x - prevCamX,
           this.currentLevel === 2 ? 1.45 : 1.0
         );
         this._updateHud();
@@ -3026,7 +3105,12 @@
 
       if (showEntities) {
         this.shadow.render(ctx, camX, this.ambientTime);
-        this.player.render(ctx, camX, this.ambientTime);
+        this.player.render(
+          ctx,
+          camX,
+          this.ambientTime,
+          this.state === GAME_STATES.PLAYING ? this.interpAlpha : 1
+        );
         this.aperture.render(ctx, camX, this.player, this.ambientTime);
       }
 
