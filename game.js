@@ -528,10 +528,6 @@
       }
     }
 
-    setGameplayIntensity(isPlaying) {
-      this.setAmbienceContext(isPlaying, this.ambienceLevelId, this.shadowWarningState);
-    }
-
     setAmbienceContext(isPlaying, levelId = 1, shadowWarning = "CLEAR") {
       this.isPlayingIntensity = Boolean(isPlaying);
       this.ambienceLevelId = levelId === 2 ? 2 : 1;
@@ -1296,16 +1292,20 @@
       );
     }
 
+    _applyMouseClientCoords(clientX, clientY, rect) {
+      const scaleX = CONFIG.WIDTH / rect.width;
+      const scaleY = CONFIG.HEIGHT / rect.height;
+      this.mouse.x = Math.max(0, Math.min(CONFIG.WIDTH, (clientX - rect.left) * scaleX));
+      this.mouse.y = Math.max(0, Math.min(CONFIG.HEIGHT, (clientY - rect.top) * scaleY));
+    }
+
     _updateMousePosition(event, cachedRect = null) {
       if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
       this.mouse.clientX = event.clientX;
       this.mouse.clientY = event.clientY;
       const rect = cachedRect || this.canvas.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
-      const scaleX = CONFIG.WIDTH / rect.width;
-      const scaleY = CONFIG.HEIGHT / rect.height;
-      this.mouse.x = Math.max(0, Math.min(CONFIG.WIDTH, (event.clientX - rect.left) * scaleX));
-      this.mouse.y = Math.max(0, Math.min(CONFIG.HEIGHT, (event.clientY - rect.top) * scaleY));
+      this._applyMouseClientCoords(event.clientX, event.clientY, rect);
     }
 
     syncMouseOnResize() {
@@ -1322,18 +1322,11 @@
         this.mouse.inCanvas = false;
         return;
       }
-      const scaleX = CONFIG.WIDTH / rect.width;
-      const scaleY = CONFIG.HEIGHT / rect.height;
-      this.mouse.x = Math.max(0, Math.min(CONFIG.WIDTH, (this.mouse.clientX - rect.left) * scaleX));
-      this.mouse.y = Math.max(0, Math.min(CONFIG.HEIGHT, (this.mouse.clientY - rect.top) * scaleY));
+      this._applyMouseClientCoords(this.mouse.clientX, this.mouse.clientY, rect);
     }
 
     isDown(code) {
       return this.keysDown.has(code);
-    }
-
-    wasPressed(code) {
-      return this.keysPressed.has(code);
     }
 
     consumePressed(code) {
@@ -1342,10 +1335,6 @@
         this.keysPressed.delete(code);
       }
       return pressed;
-    }
-
-    wasReleased(code) {
-      return this.keysReleased.has(code);
     }
 
     getHorizontalAxis() {
@@ -4654,7 +4643,6 @@
       this.activeCheckpoint = null;
       this.checkpointRespawnAllowed = false;
       this.checkpointRetryCount = 0;
-      this.completedLevels = new Set();
       this._achievementQueue = [];
       this._achievementToastTimer = 0;
 
@@ -5021,7 +5009,6 @@
       if (this.ui.btnResetConfirm) {
         this._listen(this.ui.btnResetConfirm, "click", unlockAnd(() => {
           this.progression.reset();
-          this.completedLevels.clear();
           this._achievementQueue = [];
           this._achievementToastTimer = 0;
           if (this.ui.achievementToast) {
@@ -5803,12 +5790,6 @@
       this._updateHud();
     }
 
-    startLevel(levelId) {
-      this.loadLevel(levelId);
-      this.transitionAlpha = 0.92;
-      this.setState(GAME_STATES.PLAYING);
-    }
-
     restartCurrentLevel() {
       this.resetRun();
       this.transitionAlpha = 0.78;
@@ -5873,7 +5854,6 @@
       if (!allCaptured) return;
 
       this.aperture.closeShutter(true);
-      this.completedLevels.add(this.currentLevel);
       const captured = this.silhouettes.length;
       const total = this.silhouettes.length;
       const timeSec = this.elapsedPlayTime;
