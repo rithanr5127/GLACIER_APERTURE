@@ -239,80 +239,95 @@
       sectorTag: "SECTOR 04",
       badge: "EXTREME",
       difficulty: "Severe",
-      mainMechanic: "Abyssal Icefalls",
+      mainMechanic: "Vertical Chasm & Wind",
       hudLabel: "LEVEL 4 // FROSTFALL ABYSS",
-      introEyebrow: "SECTOR 04 // DEEP CHASM",
+      introEyebrow: "SECTOR 04 // DEEP CHASM DESCENT",
       introTitle: "FROSTFALL ABYSS",
-      cardDesc: "Capture 4 deep-crevasse silhouettes amid dense overhead icefalls and crumbling bridges.",
+      cardDesc: "Descend a deep vertical crevasse on timed ice lifts amid crosswinds and hanging icicles.",
       introDesc:
-        "Descend into deep frostfall trenches where four crystallized silhouettes and cascading cornices demand relentless momentum.",
+        "Descend into the deep vertical Frostfall Chasm across suspended elevators, shearing bridges, chasm wind gusts, and climbing shafts before capturing 4 silhouettes.",
       introTip:
-        "TIP: Four silhouettes require strict light economy—pre-align the iris before touching exposure.",
-      introCornices: "SEVERE",
+        "TIP: Ride vertical ice lifts cleanly to their endpoint dwell, brace against amber wind gusts, and conserve your 5.2s light across 4 silhouettes.",
+      introCornices: "SEVERE CHASM",
       theme: "abyss",
-      worldWidth: 2800,
-      spawnX: 40,
-      spawnY: 264,
+      worldWidth: 2900,
+      worldHeightY: 560,
+      crevasseY: 548,
+      cameraMinY: -36,
+      cameraMaxY: 208,
+      spawnX: 38,
+      spawnY: 124,
       exposureMax: 5.2,
       alignToleranceDeg: 8,
       shutterTier: 2,
       captureDuration: 1.05,
-      speedTargetSec: 90,
-      snowDensity: 1.55,
+      speedTargetSec: 94,
+      snowDensity: 1.6,
       ambienceFreq: 285,
-      ambienceDrone: 0.118,
+      ambienceDrone: 0.12,
       hasHazards: true,
-      hazardTip: "Conserve light across 4 prisms & dodge icefalls.",
+      hazardTip: "Time vertical lifts, chasm wind & icicle drops.",
       bannerText: "LEVEL 4 // FROSTFALL ABYSS",
       layout: {
         platforms: [
-          { x: 0, y: 288, width: 170, height: 72, variant: "ice" },
-          { x: 216, y: 258, width: 96, height: 18, variant: "bridge" },
-          { x: 360, y: 232, width: 195, height: 128, variant: "ice" },
-          { x: 745, y: 238, width: 185, height: 122, variant: "ice" },
-          { x: 976, y: 208, width: 165, height: 152, variant: "ice" },
-          { x: 1331, y: 224, width: 195, height: 136, variant: "ice" },
-          { x: 1574, y: 196, width: 100, height: 18, variant: "bridge" },
-          { x: 1862, y: 212, width: 220, height: 148, variant: "ice" },
-          { x: 2130, y: 188, width: 96, height: 18, variant: "bridge" },
-          { x: 2274, y: 172, width: 526, height: 188, variant: "ice" },
+          { x: 0, y: 148, width: 200, height: 412, variant: "ice" },
+          { x: 248, y: 184, width: 96, height: 16, variant: "bridge" },
+          { x: 392, y: 224, width: 175, height: 336, variant: "ice" },
+          { x: 738, y: 318, width: 186, height: 242, variant: "ice" },
+          { x: 1090, y: 378, width: 205, height: 182, variant: "ice" },
+          { x: 1460, y: 452, width: 230, height: 108, variant: "ice" },
+          { x: 1736, y: 432, width: 92, height: 18, variant: "bridge" },
+          { x: 1874, y: 396, width: 140, height: 164, variant: "ice" },
+          { x: 2178, y: 292, width: 225, height: 268, variant: "ice" },
+          { x: 2446, y: 262, width: 88, height: 18, variant: "bridge" },
+          { x: 2704, y: 216, width: 196, height: 344, variant: "ice" },
+        ],
+        movingPlatforms: [
+          { x: 614, y: 266, width: 78, height: 16, moveRangeY: 44, moveSpeed: 1.25, phaseOffset: 0.0, kind: "elevator" },
+          { x: 1340, y: 410, width: 74, height: 16, moveRangeY: 40, moveSpeed: 1.4, phaseOffset: 1.1, kind: "elevator" },
+          { x: 2058, y: 342, width: 76, height: 16, moveRangeY: 54, moveSpeed: 1.35, phaseOffset: 0.6, kind: "elevator" },
+          { x: 2578, y: 234, width: 76, height: 16, moveRangeX: 14, moveRangeY: 14, moveSpeed: 1.45, phaseOffset: 1.0, kind: "shuttle" },
+        ],
+        windZones: [
+          { x: 1706, y: 295, width: 156, height: 165, forceX: 96, forceY: -185, gustPeriod: 4.0, activeDuration: 2.3, phaseOffset: 0.4, label: "UPDRAFT" },
+          { x: 2430, y: 120, width: 255, height: 150, forceX: -125, forceY: 0, gustPeriod: 3.8, activeDuration: 2.0, phaseOffset: 1.5, label: "HEADWIND" },
         ],
         cornices: [
-          { x: 250, y: 94, width: 42, height: 13, active: true, kind: "overhead", moveRange: 28, moveSpeed: 1.45, phaseOffset: 0.2, cycleDuration: 2.0, warningDuration: 1.1, reformDuration: 1.45 },
-          { x: 430, y: 82, width: 48, height: 14, active: true, kind: "overhead", moveRange: 36, moveSpeed: 1.6, phaseOffset: 1.1, cycleDuration: 1.85, warningDuration: 1.0, reformDuration: 1.4 },
-          { x: 603, y: 216, width: 72, height: 16, active: true, kind: "platform", moveRange: 22, moveSpeed: 1.35, phaseOffset: 0.0, cycleDuration: 0, warningDuration: 0.95, reformDuration: 1.8 },
-          { x: 825, y: 88, width: 48, height: 14, active: true, kind: "overhead", moveRange: 38, moveSpeed: 1.7, phaseOffset: 0.8, cycleDuration: 1.75, warningDuration: 0.95, reformDuration: 1.35 },
-          { x: 1189, y: 196, width: 70, height: 16, active: true, kind: "platform", moveRange: 22, moveSpeed: 1.45, phaseOffset: 1.3, cycleDuration: 0, warningDuration: 0.9, reformDuration: 1.8 },
-          { x: 1388, y: 84, width: 50, height: 14, active: true, kind: "overhead", moveRange: 40, moveSpeed: 1.8, phaseOffset: 2.1, cycleDuration: 1.65, warningDuration: 0.9, reformDuration: 1.3 },
-          { x: 1722, y: 186, width: 70, height: 16, active: true, kind: "platform", moveRange: 22, moveSpeed: 1.5, phaseOffset: 0.6, cycleDuration: 0, warningDuration: 0.88, reformDuration: 1.75 },
-          { x: 1925, y: 78, width: 52, height: 14, active: true, kind: "overhead", moveRange: 42, moveSpeed: 1.9, phaseOffset: 0.4, cycleDuration: 1.55, warningDuration: 0.88, reformDuration: 1.25 },
-          { x: 2158, y: 70, width: 42, height: 13, active: true, kind: "overhead", moveRange: 26, moveSpeed: 1.95, phaseOffset: 1.7, cycleDuration: 1.5, warningDuration: 0.85, reformDuration: 1.25 },
+          { x: 270, y: 36, width: 44, height: 13, active: true, kind: "overhead", moveRange: 26, moveSpeed: 1.45, phaseOffset: 0.2, cycleDuration: 2.0, warningDuration: 1.1, reformDuration: 1.45 },
+          { x: 432, y: 66, width: 46, height: 14, active: true, kind: "overhead", moveRange: 32, moveSpeed: 1.55, phaseOffset: 1.1, cycleDuration: 1.85, warningDuration: 1.0, reformDuration: 1.4 },
+          { x: 786, y: 162, width: 46, height: 14, active: true, kind: "overhead", moveRange: 34, moveSpeed: 1.65, phaseOffset: 0.8, cycleDuration: 1.75, warningDuration: 0.95, reformDuration: 1.35 },
+          { x: 968, y: 344, width: 76, height: 16, active: true, kind: "platform", moveRange: 10, moveSpeed: 1.2, phaseOffset: 0.0, cycleDuration: 0, warningDuration: 0.95, reformDuration: 1.8 },
+          { x: 1138, y: 224, width: 48, height: 14, active: true, kind: "overhead", moveRange: 34, moveSpeed: 1.7, phaseOffset: 1.9, cycleDuration: 1.7, warningDuration: 0.95, reformDuration: 1.3 },
+          { x: 1504, y: 284, width: 50, height: 14, active: true, kind: "overhead", moveRange: 38, moveSpeed: 1.8, phaseOffset: 0.5, cycleDuration: 1.65, warningDuration: 0.9, reformDuration: 1.25 },
+          { x: 1908, y: 238, width: 44, height: 13, active: true, kind: "overhead", moveRange: 30, moveSpeed: 1.75, phaseOffset: 1.4, cycleDuration: 1.65, warningDuration: 0.9, reformDuration: 1.3 },
+          { x: 2466, y: 104, width: 42, height: 13, active: true, kind: "overhead", moveRange: 26, moveSpeed: 1.85, phaseOffset: 1.7, cycleDuration: 1.55, warningDuration: 0.88, reformDuration: 1.25 },
         ],
         beacons: [
-          { x: 120, y: 288, scale: 0.95 },
-          { x: 390, y: 232, scale: 0.95 },
-          { x: 800, y: 238, scale: 0.95 },
-          { x: 1015, y: 208, scale: 1.0 },
-          { x: 1365, y: 224, scale: 1.0 },
-          { x: 1624, y: 196, scale: 0.85 },
-          { x: 1900, y: 212, scale: 1.05 },
-          { x: 2420, y: 172, scale: 1.2 },
+          { x: 140, y: 148, scale: 1.0 },
+          { x: 422, y: 224, scale: 0.95 },
+          { x: 785, y: 318, scale: 0.95 },
+          { x: 1130, y: 378, scale: 1.0 },
+          { x: 1495, y: 452, scale: 1.05 },
+          { x: 1910, y: 396, scale: 0.95 },
+          { x: 2218, y: 292, scale: 1.05 },
+          { x: 2742, y: 216, scale: 1.2 },
         ],
         silhouettes: [
-          { id: 1, x: 455, y: 232, lightAngleDeg: -38 },
-          { id: 2, x: 1055, y: 208, lightAngleDeg: -135 },
-          { id: 3, x: 1410, y: 224, lightAngleDeg: -75 },
-          { id: 4, x: 1955, y: 212, lightAngleDeg: -112 },
+          { id: 1, x: 472, y: 224, lightAngleDeg: -38 },
+          { id: 2, x: 1192, y: 378, lightAngleDeg: -135 },
+          { id: 3, x: 1556, y: 452, lightAngleDeg: -75 },
+          { id: 4, x: 2266, y: 292, lightAngleDeg: -112 },
         ],
         checkpoints: [
-          { id: 1, x: 880, y: 238, label: "CHASM SPAN" },
-          { id: 2, x: 1475, y: 224, label: "ABYSS LEDGE" },
-          { id: 3, x: 2025, y: 212, label: "FROSTFALL RIM" },
+          { id: 1, x: 882, y: 318, label: "UPPER CHASM" },
+          { id: 2, x: 1648, y: 452, label: "ABYSS FLOOR" },
+          { id: 3, x: 2354, y: 292, label: "FROSTFALL RIM" },
         ],
-        exitPortal: { x: 2630, y: 172 },
+        exitPortal: { x: 2816, y: 216 },
         tutorialSigns: [
-          { x: 106, y: 175, line1: "SECTOR 04 // FROSTFALL ABYSS", line2: "4 silhouettes ahead • Keep steady air control" },
-          { x: 1920, y: 118, line1: "FINAL CHASM APPROACH", line2: "Capture all 4 silhouettes to unlock portal" },
+          { x: 114, y: 64, line1: "SECTOR 04 // FROSTFALL ABYSS", line2: "Descend via ice lifts • Mind wind drafts & 4 silhouettes" },
+          { x: 1560, y: 368, line1: "ABYSS FLOOR // UPDRAFT AHEAD", line2: "Ride rising chasm gusts onto the ascent shaft" },
+          { x: 2270, y: 204, line1: "FINAL CHASM CROSSING", line2: "Time headwind gusts across the summit shuttle" },
         ],
       },
     },
@@ -2546,7 +2561,7 @@
       return peaks;
     }
 
-    renderBackground(ctx, cameraX, time, themeName = "ridge", quality = "high") {
+    renderBackground(ctx, cameraX, time, themeName = "ridge", quality = "high", cameraY = 0) {
       const t = ENVIRONMENT_THEMES[themeName] || ENVIRONMENT_THEMES.ridge;
       const cache = getCtxRenderCache(ctx);
       const skyKey = `sky_grad_${t.key}`;
@@ -2591,6 +2606,8 @@
       this._renderRidge(ctx, this.midSpires, cameraX * 0.3, t.midFill, t.midHi);
       if (t.key === "veil") {
         this._renderCavernVaultAndCrystals(ctx, cameraX * 0.35, time, quality);
+      } else if (t.key === "abyss") {
+        this._renderAbyssChasmDepth(ctx, cameraX * 0.34, cameraY, time, quality);
       } else if (t.landmark === "arches") {
         this._renderIcefieldArches(ctx, cameraX * 0.36, time, quality);
       } else {
@@ -2899,7 +2916,63 @@
       }
     }
 
-    renderForegroundMist(ctx, time, themeName = "ridge", quality = "high") {
+    _renderAbyssChasmDepth(ctx, offsetX, cameraY, time, quality = "high") {
+      const highDetail = quality !== "balanced";
+      const depthParallax = Math.round(cameraY * 0.35);
+      // Tall frozen vertical glacier canyon walls descending deep into the abyss
+      const span = 880;
+      const pillars = [70, 260, 460, 660, 810];
+      for (let i = 0; i < pillars.length; i++) {
+        const rawX = pillars[i] - (offsetX % span);
+        for (let wrap = 0; wrap <= 1; wrap++) {
+          const sx = Math.round(rawX + wrap * span);
+          if (sx < -90 || sx > CONFIG.WIDTH + 90) continue;
+
+          const colW = 42 + (i % 3) * 14;
+          const topY = -20 - depthParallax * 0.4;
+          ctx.fillStyle = "rgba(4, 15, 36, 0.72)";
+          ctx.beginPath();
+          ctx.moveTo(sx, topY);
+          ctx.lineTo(sx + colW, topY);
+          ctx.lineTo(sx + colW - 6, CONFIG.HEIGHT);
+          ctx.lineTo(sx + 6, CONFIG.HEIGHT);
+          ctx.closePath();
+          ctx.fill();
+
+          // Vertical stratified ice fracture highlight along chasm wall
+          ctx.fillStyle = "rgba(56, 138, 210, 0.16)";
+          ctx.fillRect(sx + 6, 0, 5, CONFIG.HEIGHT);
+          if (highDetail) {
+            ctx.fillStyle = "rgba(135, 222, 255, 0.12)";
+            const bandShift = Math.round((-cameraY * 0.5 + i * 32) % 90);
+            for (let by = bandShift; by < CONFIG.HEIGHT; by += 90) {
+              ctx.fillRect(sx + 4, by, colW - 10, 2);
+            }
+          }
+
+          // Hanging chasm icicle clusters from upper ice shelves
+          const icH = 44 + (i % 2) * 20;
+          ctx.fillStyle = "rgba(26, 74, 128, 0.65)";
+          ctx.beginPath();
+          ctx.moveTo(sx - 8, 0);
+          ctx.lineTo(sx + colW + 8, 0);
+          ctx.lineTo(sx + colW * 0.68, icH);
+          ctx.lineTo(sx + colW * 0.42, icH + 16);
+          ctx.lineTo(sx + colW * 0.16, icH - 6);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // Subtle downward chasm depth vignette intensifying as player descends
+      const abyssRatio = Math.max(0, Math.min(1, cameraY / 210));
+      if (abyssRatio > 0.02) {
+        ctx.fillStyle = `rgba(2, 6, 18, ${(0.28 * abyssRatio).toFixed(2)})`;
+        ctx.fillRect(0, 0, CONFIG.WIDTH, 76);
+      }
+    }
+
+    renderForegroundMist(ctx, time, themeName = "ridge", quality = "high", cameraY = 0) {
       const t = ENVIRONMENT_THEMES[themeName] || ENVIRONMENT_THEMES.ridge;
       const cache = getCtxRenderCache(ctx);
       const mistKey = `mist_grad_${t.key}`;
@@ -2918,6 +2991,12 @@
       const shiftA = Math.round(Math.sin(time * t.mistSpeed) * 28);
       ctx.fillStyle = t.mistBandA;
       ctx.fillRect(shiftA - 28, CONFIG.HEIGHT - 24, CONFIG.WIDTH + 56, 12);
+
+      if (t.key === "abyss" && cameraY > 40) {
+        const extraAlpha = Math.min(0.24, (cameraY - 40) / 700);
+        ctx.fillStyle = `rgba(72, 168, 255, ${extraAlpha.toFixed(2)})`;
+        ctx.fillRect(0, CONFIG.HEIGHT - 36, CONFIG.WIDTH, 36);
+      }
 
       if (quality !== "balanced") {
         const shiftB = Math.round(Math.cos(time * (t.mistSpeed * 0.78)) * 34);
@@ -3528,6 +3607,232 @@
   }
 
   /**
+   * Moving vertical/horizontal abyss ice platforms with smooth endpoint dwell and carry physics.
+   */
+  class MovingPlatform {
+    constructor(options) {
+      this.originX = options.x;
+      this.originY = options.y;
+      this.width = options.width || 76;
+      this.height = options.height || 16;
+      this.moveRangeX = options.moveRangeX || 0;
+      this.moveRangeY = options.moveRangeY || 0;
+      this.moveSpeed = options.moveSpeed || 1.3;
+      this.phaseOffset = options.phaseOffset || 0;
+      this.kind = options.kind || "elevator"; // "elevator" | "shuttle"
+      this.reset();
+    }
+
+    _evalWave(t) {
+      const raw = Math.sin(t * this.moveSpeed + this.phaseOffset);
+      // C-infinity smooth plateau near endpoints so timed landings feel fair and predictable
+      return Math.tanh(raw * 1.45) / 0.89569;
+    }
+
+    reset() {
+      this.timer = 0;
+      const w = this._evalWave(0);
+      this.x = this.originX + w * this.moveRangeX;
+      this.y = this.originY + w * this.moveRangeY;
+      this.prevX = this.x;
+      this.prevY = this.y;
+      this.deltaX = 0;
+      this.deltaY = 0;
+    }
+
+    isSolid() {
+      return true;
+    }
+
+    update(dt) {
+      if (dt <= 0) return;
+      this.prevX = this.x;
+      this.prevY = this.y;
+      this.timer += dt;
+      const w = this._evalWave(this.timer);
+      this.x = this.originX + w * this.moveRangeX;
+      this.y = this.originY + w * this.moveRangeY;
+      this.deltaX = this.x - this.prevX;
+      this.deltaY = this.y - this.prevY;
+    }
+
+    render(ctx, cameraX, time = 0, interpAlpha = 1) {
+      const rx = this.prevX + (this.x - this.prevX) * interpAlpha;
+      const ry = this.prevY + (this.y - this.prevY) * interpAlpha;
+      const sx = Math.round(rx - cameraX);
+      if (sx + this.width < -32 || sx > CONFIG.WIDTH + 32) return;
+      const sy = Math.round(ry);
+
+      // Draw translucent travel rail guide so vertical/horizontal limits stay readable
+      ctx.save();
+      ctx.strokeStyle = "rgba(110, 218, 255, 0.24)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      if (this.moveRangeY > 0) {
+        const railX = Math.round(this.originX + this.width * 0.5 - cameraX);
+        ctx.beginPath();
+        ctx.moveTo(railX, Math.round(this.originY - this.moveRangeY));
+        ctx.lineTo(railX, Math.round(this.originY + this.moveRangeY + this.height));
+        ctx.stroke();
+      }
+      if (this.moveRangeX > 0) {
+        const railY = Math.round(this.originY + this.height * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(Math.round(this.originX - this.moveRangeX - cameraX), railY);
+        ctx.lineTo(Math.round(this.originX + this.width + this.moveRangeX - cameraX), railY);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // Platform frozen core & underside facets
+      ctx.fillStyle = "#164d7d";
+      ctx.fillRect(sx, sy + 3, this.width, this.height - 3);
+      ctx.fillStyle = "#092342";
+      ctx.fillRect(sx, sy + this.height - 3, this.width, 3);
+
+      // Top ice crust with pulsing rim highlights
+      ctx.fillStyle = "#c8f4ff";
+      ctx.fillRect(sx, sy, this.width, 3);
+      ctx.fillStyle = "#f4fdff";
+      ctx.fillRect(sx + 2, sy, this.width - 4, 1);
+
+      const glow = 0.55 + 0.45 * Math.sin(time * 4.2 + this.phaseOffset);
+      ctx.fillStyle = `rgba(92, 235, 255, ${glow.toFixed(2)})`;
+      ctx.fillRect(sx + 4, sy + 6, 6, 4);
+      ctx.fillRect(sx + this.width - 10, sy + 6, 6, 4);
+
+      // Motion direction chevron indicator
+      const cx = Math.round(sx + this.width * 0.5);
+      const cy = sy + 9;
+      ctx.fillStyle = "#9cf5ff";
+      ctx.font = "bold 7px Consolas, monospace";
+      ctx.textAlign = "center";
+      const cue =
+        this.moveRangeY > 0
+          ? this.deltaY < -0.02 ? "▲ LIFT" : this.deltaY > 0.02 ? "▼ LIFT" : "◆ HOLD"
+          : this.deltaX > 0.02 ? "SHUTTLE ▶" : this.deltaX < -0.02 ? "◀ SHUTTLE" : "◆ HOLD";
+      ctx.fillText(cue, cx, cy);
+      ctx.textAlign = "left";
+    }
+  }
+
+  /**
+   * Controlled Arctic crosswind & chasm updraft zones affecting airborne player trajectory.
+   */
+  class WindZone {
+    constructor(options) {
+      this.x = options.x;
+      this.y = options.y;
+      this.width = options.width;
+      this.height = options.height;
+      this.forceX = options.forceX || 0;
+      this.forceY = options.forceY || 0;
+      this.gustPeriod = options.gustPeriod || 4.0;
+      this.activeDuration = options.activeDuration || 2.2;
+      this.warnDuration = options.warnDuration || 0.75;
+      this.phaseOffset = options.phaseOffset || 0;
+      this.continuous = Boolean(options.continuous);
+      this.label = options.label || (this.forceY < -40 ? "UPDRAFT" : this.forceX < 0 ? "HEADWIND" : "GUST");
+      this.reset();
+    }
+
+    reset() {
+      this.timer = this.phaseOffset || 0;
+      this.state = this.continuous ? "ACTIVE" : "IDLE";
+      this.strength = this.continuous ? 1 : 0;
+    }
+
+    update(dt) {
+      if (dt <= 0) return;
+      this.timer += dt;
+      if (this.continuous) {
+        this.state = "ACTIVE";
+        this.strength = 1;
+        return;
+      }
+      const mod = this.timer % this.gustPeriod;
+      const idleDur = Math.max(0.4, this.gustPeriod - this.warnDuration - this.activeDuration);
+      if (mod < idleDur) {
+        this.state = "IDLE";
+        this.strength = 0;
+      } else if (mod < idleDur + this.warnDuration) {
+        this.state = "WARNING";
+        this.strength = 0.25 * ((mod - idleDur) / this.warnDuration);
+      } else {
+        this.state = "ACTIVE";
+        const u = (mod - idleDur - this.warnDuration) / this.activeDuration;
+        this.strength = Math.sin(u * Math.PI) * 0.35 + 0.65;
+      }
+    }
+
+    containsPlayer(player) {
+      if (!player) return false;
+      const cx = player.x + player.width * 0.5;
+      const cy = player.y + player.height * 0.5;
+      return cx >= this.x && cx <= this.x + this.width && cy >= this.y && cy <= this.y + this.height;
+    }
+
+    render(ctx, cameraX, time) {
+      const sx = Math.round(this.x - cameraX);
+      if (sx + this.width < -20 || sx > CONFIG.WIDTH + 20) return;
+
+      const alpha =
+        this.state === "ACTIVE"
+          ? 0.34
+          : this.state === "WARNING"
+            ? 0.22 + 0.1 * Math.sin(time * 24)
+            : 0.08;
+      const strokeCol =
+        this.forceY < -40
+          ? `rgba(110, 255, 220, ${alpha.toFixed(2)})`
+          : this.state === "WARNING"
+            ? `rgba(255, 209, 102, ${alpha.toFixed(2)})`
+            : `rgba(135, 222, 255, ${alpha.toFixed(2)})`;
+
+      ctx.save();
+      ctx.fillStyle =
+        this.state === "ACTIVE" ? "rgba(72, 185, 245, 0.07)" : "rgba(56, 130, 195, 0.025)";
+      ctx.fillRect(sx, Math.round(this.y), this.width, this.height);
+
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = this.state === "ACTIVE" ? 1.6 : 1;
+      const speedMul = this.state === "ACTIVE" ? 125 : 42;
+      const streamCount = this.forceY < -40 ? 4 : 3;
+      ctx.beginPath();
+      if (this.forceY < -40) {
+        for (let i = 0; i < streamCount; i++) {
+          const lx = Math.round(sx + ((i + 0.5) / streamCount) * this.width);
+          const off = (time * speedMul + i * 37) % this.height;
+          const ly = Math.round(this.y + this.height - off);
+          ctx.moveTo(lx, Math.min(this.y + this.height, ly + 18));
+          ctx.lineTo(lx, Math.max(this.y, ly));
+        }
+      } else {
+        const dir = this.forceX >= 0 ? 1 : -1;
+        for (let i = 0; i < streamCount; i++) {
+          const ly = Math.round(this.y + ((i + 0.5) / streamCount) * this.height);
+          const off = (time * speedMul + i * 44) % this.width;
+          const lx = dir > 0 ? sx + off : sx + this.width - off;
+          ctx.moveTo(Math.max(sx, Math.min(sx + this.width, lx)), ly);
+          ctx.lineTo(Math.max(sx, Math.min(sx + this.width, lx + dir * 24)), ly);
+        }
+      }
+      ctx.stroke();
+
+      if (this.state !== "IDLE") {
+        ctx.font = "bold 7px Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = strokeCol;
+        const dirArrow = this.forceY < -40 ? "↑" : this.forceX < 0 ? "←" : "→";
+        ctx.fillText(`${dirArrow} ${this.label} ${dirArrow}`, Math.round(sx + this.width * 0.5), Math.round(this.y + 11));
+        ctx.textAlign = "left";
+      }
+      ctx.restore();
+    }
+  }
+
+  /**
    * Falling snow & ice chunk spawned when a cornice collapses.
    */
   class FallingIceHazard {
@@ -3546,7 +3851,7 @@
       this.dead = false;
     }
 
-    update(dt, solidPlatforms, particles) {
+    update(dt, solidPlatforms, particles, maxBottomY = CONFIG.WORLD_HEIGHT + 16) {
       if (this.dead || dt <= 0) return;
       this.prevX = this.x;
       this.prevY = this.y;
@@ -3569,7 +3874,7 @@
         );
       }
 
-      if (this.y > CONFIG.WORLD_HEIGHT + 16) {
+      if (this.y > maxBottomY) {
         this.dead = true;
         return;
       }
@@ -5676,13 +5981,15 @@
       this.width = 14;
       this.height = 24;
       this.worldWidth = 1600;
+      this.crevasseY = CONFIG.WORLD_HEIGHT + 4;
       this.reset();
     }
 
-    setSpawn(x, y, worldWidth) {
+    setSpawn(x, y, worldWidth, crevasseY = CONFIG.WORLD_HEIGHT + 4) {
       this.spawnX = x;
       this.spawnY = y;
       this.worldWidth = worldWidth;
+      this.crevasseY = crevasseY;
       this.reset();
     }
 
@@ -5720,7 +6027,7 @@
       }
     }
 
-    update(dt, input, solidPlatforms, particles) {
+    update(dt, input, solidPlatforms, particles, windZones = null) {
       const wasOnGround = this.onGround;
       this.prevX = this.x;
       this.prevY = this.y;
@@ -5730,6 +6037,7 @@
 
       if (this.onGround && this.standingPlatform && this.standingPlatform.isSolid()) {
         this.x += this.standingPlatform.deltaX || 0;
+        this.y += this.standingPlatform.deltaY || 0;
       }
 
       const moveInput = input.getHorizontalAxis();
@@ -5806,7 +6114,23 @@
       }
 
       const prevVy = this.vy;
-      this.vy = Math.min(CONFIG.MAX_FALL_SPEED, this.vy + CONFIG.GRAVITY * gravityMult * dt);
+      let windForceX = 0;
+      let windForceY = 0;
+      if (windZones && windZones.length > 0) {
+        for (let i = 0; i < windZones.length; i++) {
+          const wz = windZones[i];
+          if (wz.state === "ACTIVE" && wz.containsPlayer(this)) {
+            const mult = wz.strength * (this.onGround ? 0.25 : 1.0);
+            windForceX += wz.forceX * mult;
+            windForceY += wz.forceY * (this.onGround ? 0 : wz.strength);
+          }
+        }
+      }
+      if (windForceX !== 0) {
+        const maxWindVx = CONFIG.MOVE_SPEED * 1.38;
+        this.vx = Math.max(-maxWindVx, Math.min(maxWindVx, this.vx + windForceX * dt));
+      }
+      this.vy = Math.min(CONFIG.MAX_FALL_SPEED, this.vy + (CONFIG.GRAVITY * gravityMult + windForceY) * dt);
 
       this.x += this.vx * dt;
       this._clampToWorldBounds();
@@ -5840,9 +6164,11 @@
         const overlapsX = this.x < plat.x + plat.width && this.x + this.width > plat.x;
         if (!overlapsX) continue;
 
+        const platPrevY = plat.prevY !== undefined ? plat.prevY : plat.y;
+        const dySlack = Math.max(6, Math.abs(plat.deltaY || 0) + 6);
         const sweptDown =
           this.vy >= 0 &&
-          yBefore + this.height <= plat.y + 6 &&
+          yBefore + this.height <= platPrevY + dySlack &&
           this.y + this.height >= plat.y;
         const overlapsBox = this.y < plat.y + plat.height && this.y + this.height > plat.y;
 
@@ -5891,7 +6217,7 @@
         if (this.audio) this.audio.playLand();
       }
 
-      if (!this.onGround && this.y >= CONFIG.WORLD_HEIGHT + 4) {
+      if (!this.onGround && this.y >= this.crevasseY) {
         this.fellInCrevasse = true;
       }
 
@@ -6172,6 +6498,8 @@
       this.lastX = 0;
       this.lookAheadX = 32;
       this.worldWidth = 1600;
+      this.minY = -24;
+      this.maxY = 12;
     }
 
     setWorldWidth(width) {
@@ -6181,6 +6509,13 @@
       this.lastX = this.x;
     }
 
+    setVerticalBounds(minY = -24, maxY = 12) {
+      this.minY = minY;
+      this.maxY = maxY;
+      this.y = this._clampY(this.y);
+      this.prevY = this.y;
+    }
+
     getMaxX() {
       return Math.max(0, this.worldWidth - CONFIG.WIDTH);
     }
@@ -6188,7 +6523,8 @@
     reset(targetX, targetY = 264) {
       this.lookAheadX = 32;
       this.x = this._clampX(targetX - CONFIG.WIDTH * 0.35);
-      this.y = this._clampY((targetY - 220) * 0.2);
+      const yFactor = this.maxY > 24 ? 0.92 : 0.2;
+      this.y = this._clampY((targetY - 195) * yFactor);
       this.prevX = this.x;
       this.prevY = this.y;
       this.lastX = this.x;
@@ -6230,9 +6566,11 @@
         this.x = this._clampX(player.x - maxVisibleX);
       }
 
-      // Subtle vertical framing for high apex jumps and deep crevasse visibility
-      const targetCamY = this._clampY((player.y - 210) * 0.22);
-      const blendY = 1 - Math.exp(-5.5 * dt);
+      // Subtle vertical framing on standard levels; deep chasm tracking on vertical levels
+      const yFactor = this.maxY > 24 ? 0.92 : 0.22;
+      const anchorY = this.maxY > 24 ? 190 : 210;
+      const targetCamY = this._clampY((player.y - anchorY) * yFactor);
+      const blendY = 1 - Math.exp(-(this.maxY > 24 ? 6.0 : 5.5) * dt);
       this.y += (targetCamY - this.y) * blendY;
     }
 
@@ -6253,7 +6591,7 @@
     }
 
     _clampY(val) {
-      return Math.max(-24, Math.min(12, val));
+      return Math.max(this.minY, Math.min(this.maxY, val));
     }
   }
 
@@ -6458,6 +6796,8 @@
       this.crystalPrisms = [];
       this.crystalObstacles = [];
       this.crystalBlockers = [];
+      this.movingPlatforms = [];
+      this.windZones = [];
       this.hazards = [];
       this.exitPortal = null;
       this.tutorialSigns = [];
@@ -6585,13 +6925,19 @@
       this.levelConfig = cfg;
 
       this.camera.setWorldWidth(cfg.worldWidth);
+      this.camera.setVerticalBounds(
+        cfg.cameraMinY !== undefined ? cfg.cameraMinY : -24,
+        cfg.cameraMaxY !== undefined ? cfg.cameraMaxY : 12
+      );
       this.particles.setWorldWidth(cfg.worldWidth);
       this.aperture.configure(cfg);
-      this.player.setSpawn(cfg.spawnX, cfg.spawnY, cfg.worldWidth);
+      this.player.setSpawn(cfg.spawnX, cfg.spawnY, cfg.worldWidth, cfg.crevasseY || CONFIG.WORLD_HEIGHT + 4);
 
       this.crystalPrisms = [];
       this.crystalObstacles = [];
       this.crystalBlockers = [];
+      this.movingPlatforms = [];
+      this.windZones = [];
 
       if (cfg.id === 1) {
         this._setupLevelOne(cfg);
@@ -6604,6 +6950,7 @@
       this.crystalBlockers = this.crystalObstacles.filter((o) => o.isSolid());
       this.solidPlatforms = [
         ...this.platforms,
+        ...this.movingPlatforms,
         ...this.cornices.filter((c) => c.kind === "platform"),
         ...this.crystalBlockers,
       ];
@@ -6623,6 +6970,12 @@
       this.platforms = layout.platforms.map(
         (p) => new Platform(p.x, p.y, p.width, p.height, p.variant || "ice")
       );
+      this.movingPlatforms = Array.isArray(layout.movingPlatforms)
+        ? layout.movingPlatforms.map((mp) => new MovingPlatform(mp))
+        : [];
+      this.windZones = Array.isArray(layout.windZones)
+        ? layout.windZones.map((wz) => new WindZone(wz))
+        : [];
       this.cornices = layout.cornices.map((c) => new SnowCornice(c));
       this.beacons = layout.beacons.map((b) => new CrystalBeacon(b.x, b.y, b.scale || 1));
       this.crystalObstacles = Array.isArray(layout.crystalObstacles)
@@ -7951,12 +8304,23 @@
       if (this.ui.hudFeedback) {
         this.ui.hudFeedback.classList.add("hidden");
       }
-      this.player.setSpawn(this.levelConfig.spawnX, this.levelConfig.spawnY, this.levelConfig.worldWidth);
+      this.player.setSpawn(
+        this.levelConfig.spawnX,
+        this.levelConfig.spawnY,
+        this.levelConfig.worldWidth,
+        this.levelConfig.crevasseY || CONFIG.WORLD_HEIGHT + 4
+      );
       this.player.reset();
       this.aperture.reset();
       this.shadow.reset(this.player);
       this.hazards = [];
       this.particles.clearDynamic();
+      for (const mp of this.movingPlatforms) {
+        mp.reset();
+      }
+      for (const wz of this.windZones) {
+        wz.reset();
+      }
       for (const c of this.cornices) {
         c.reset();
       }
@@ -8024,13 +8388,24 @@
       this.elapsedPlayTime = cp.elapsedPlayTime;
       this._hudCache = {};
 
-      this.player.setSpawn(cp.spawnX, cp.spawnY, this.levelConfig.worldWidth);
+      this.player.setSpawn(
+        cp.spawnX,
+        cp.spawnY,
+        this.levelConfig.worldWidth,
+        this.levelConfig.crevasseY || CONFIG.WORLD_HEIGHT + 4
+      );
       this.aperture.reset();
       this.aperture.exposureRemaining = cp.exposureRemaining;
       this.shadow.reset(this.player, cp.elapsedPlayTime);
       this.hazards = [];
       this.particles.clearDynamic();
 
+      for (const mp of this.movingPlatforms) {
+        mp.reset();
+      }
+      for (const wz of this.windZones) {
+        wz.reset();
+      }
       for (const c of this.cornices) {
         c.reset();
       }
@@ -8446,6 +8821,14 @@
           this.physicsAccumulator = Math.max(0, this.physicsAccumulator - stepDt);
           this.elapsedPlayTime += stepDt;
 
+          for (let i = 0; i < this.movingPlatforms.length; i++) {
+            this.movingPlatforms[i].update(stepDt);
+          }
+
+          for (let i = 0; i < this.windZones.length; i++) {
+            this.windZones[i].update(stepDt);
+          }
+
           for (let i = 0; i < this.cornices.length; i++) {
             this.cornices[i].update(stepDt, this.elapsedPlayTime, this.hazards, this.particles, this.player, this.audio);
           }
@@ -8486,9 +8869,10 @@
             }
           }
 
+          const hazardMaxY = (this.levelConfig.crevasseY || CONFIG.WORLD_HEIGHT) + 12;
           for (let i = this.hazards.length - 1; i >= 0; i--) {
             const hazard = this.hazards[i];
-            hazard.update(stepDt, this.solidPlatforms, this.particles);
+            hazard.update(stepDt, this.solidPlatforms, this.particles, hazardMaxY);
             if (hazard.dead) {
               const lastIdx = this.hazards.length - 1;
               if (i !== lastIdx) this.hazards[i] = this.hazards[lastIdx];
@@ -8513,7 +8897,7 @@
             }
           }
 
-          this.player.update(stepDt, this.input, this.solidPlatforms, this.particles);
+          this.player.update(stepDt, this.input, this.solidPlatforms, this.particles, this.windZones);
           if (this.player.fellInCrevasse) {
             this.audio.playCrash();
             this._triggerFail("CREVASSE FALL", "You slipped into a glacial fissure. Press R or Retry.");
@@ -8838,12 +9222,16 @@
       ctx.clearRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
 
       // Screen-anchored sky, stars, aurora & parallax mountains
-      this.environment.renderBackground(ctx, camX, this.ambientTime, this.levelConfig.theme, this.graphicsQuality);
+      this.environment.renderBackground(ctx, camX, this.ambientTime, this.levelConfig.theme, this.graphicsQuality, camY);
 
       // World-space pass (all world objects share identical camX & camY offsets)
       ctx.save();
       ctx.translate(0, -camY);
       this._renderTutorialSigns(ctx, camX);
+
+      for (const wz of this.windZones) {
+        wz.render(ctx, camX, this.ambientTime);
+      }
 
       for (const beacon of this.beacons) {
         beacon.render(ctx, camX, this.ambientTime);
@@ -8855,6 +9243,10 @@
 
       for (const platform of this.platforms) {
         platform.render(ctx, camX, this.ambientTime);
+      }
+
+      for (const mp of this.movingPlatforms) {
+        mp.render(ctx, camX, this.ambientTime, alpha);
       }
 
       for (const cornice of this.cornices) {
@@ -8913,7 +9305,7 @@
       }
 
       this.particles.renderScreenSnow(ctx, this.graphicsQuality);
-      this.environment.renderForegroundMist(ctx, this.ambientTime, this.levelConfig.theme, this.graphicsQuality);
+      this.environment.renderForegroundMist(ctx, this.ambientTime, this.levelConfig.theme, this.graphicsQuality, camY);
 
       if (this.state === GAME_STATES.PLAYING) {
         this.shadow.renderProximityWarning(ctx, camX, this.ambientTime, camY);
