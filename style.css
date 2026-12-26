@@ -624,6 +624,25 @@ body {
     inset 0 1px 0 rgba(244, 250, 255, 0.42);
 }
 
+.touch-btn-prism {
+  min-width: 52px;
+  border-color: rgba(167, 139, 250, 0.52);
+  background: linear-gradient(160deg, rgba(58, 38, 108, 0.56) 0%, rgba(14, 18, 44, 0.76) 100%);
+}
+
+.touch-btn-prism .touch-glyph {
+  color: #c4b5fd;
+}
+
+.touch-btn-prism.is-active,
+.touch-btn-prism:active {
+  background: linear-gradient(160deg, rgba(167, 139, 250, 0.45) 0%, rgba(56, 36, 112, 0.82) 100%);
+  border-color: #c4b5fd;
+  box-shadow:
+    0 0 18px rgba(167, 139, 250, 0.54),
+    inset 0 1px 0 rgba(244, 250, 255, 0.42);
+}
+
 @media (pointer: coarse), (hover: none), (max-width: 960px) {
   .touch-controls {
     display: flex;
@@ -655,8 +674,9 @@ body {
   }
 
   .touch-btn-wide,
-  .touch-btn-accent {
-    min-width: 52px;
+  .touch-btn-accent,
+  .touch-btn-prism {
+    min-width: 48px;
   }
 }
 

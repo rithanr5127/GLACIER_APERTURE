@@ -118,16 +118,16 @@
       sectorTag: "SECTOR 03",
       badge: "EXPERT",
       difficulty: "Very Hard",
-      mainMechanic: "Crystal Refractions",
+      mainMechanic: "Crystal Refraction",
       hudLabel: "LEVEL 3 // CRYSTAL VEIL",
-      introEyebrow: "SECTOR 03 // REFRACTION VEIL",
+      introEyebrow: "SECTOR 03 // REFRACTION CAVERN",
       introTitle: "CRYSTAL VEIL",
-      cardDesc: "Thread luminous prism arches across unstable cornice gaps with a ±8° iris.",
+      cardDesc: "Rotate crystal prisms past shutter gates, evade pulsing cavern beams, and lock a ±8° iris.",
       introDesc:
-        "Traverse high crystal spires, maintain optical lock on drifting ledges, and balance precision focus over treacherous drops.",
+        "Descend into a luminous crystal cavern. Tune three optical prism pedestals past shifting shutter gates to refract cavern light onto silhouettes before locking the ±8° iris.",
       introTip:
-        "TIP: Timed cornice spans drift laterally—stay steady during beam focus and never linger after landing.",
-      introCornices: "ACTIVE",
+        "TIP: Stand near a Crystal Prism and press [W], [↑], [G], or Click the prism (TUNE ◈ on touch) to redirect rays onto uncaptured silhouettes!",
+      introCornices: "CAVERN HAZARDS",
       theme: "veil",
       worldWidth: 2600,
       spawnX: 44,
@@ -136,57 +136,101 @@
       alignToleranceDeg: 8,
       shutterTier: 2,
       captureDuration: 1.05,
-      speedTargetSec: 78,
+      speedTargetSec: 82,
       snowDensity: 1.35,
       ambienceFreq: 340,
       ambienceDrone: 0.105,
       hasHazards: true,
-      hazardTip: "Hold crisp iris lock & avoid shearing ice.",
+      hazardTip: "Tune prisms, time crystal blockers, & dodge beams.",
       bannerText: "LEVEL 3 // CRYSTAL VEIL",
       layout: {
         platforms: [
           { x: 0, y: 288, width: 180, height: 72, variant: "ice" },
-          { x: 228, y: 256, width: 110, height: 18, variant: "bridge" },
-          { x: 384, y: 226, width: 200, height: 134, variant: "ice" },
-          { x: 774, y: 236, width: 185, height: 124, variant: "ice" },
-          { x: 1005, y: 206, width: 94, height: 18, variant: "bridge" },
-          { x: 1145, y: 234, width: 210, height: 126, variant: "ice" },
-          { x: 1547, y: 194, width: 110, height: 20, variant: "bridge" },
-          { x: 1705, y: 222, width: 235, height: 138, variant: "ice" },
-          { x: 1990, y: 196, width: 100, height: 18, variant: "bridge" },
-          { x: 2138, y: 176, width: 462, height: 184, variant: "ice" },
+          { x: 226, y: 256, width: 110, height: 18, variant: "bridge" },
+          { x: 384, y: 226, width: 210, height: 134, variant: "ice" },
+          { x: 778, y: 236, width: 192, height: 124, variant: "ice" },
+          { x: 1016, y: 206, width: 96, height: 18, variant: "bridge" },
+          { x: 1158, y: 234, width: 228, height: 126, variant: "ice" },
+          { x: 1560, y: 194, width: 110, height: 20, variant: "bridge" },
+          { x: 1714, y: 222, width: 256, height: 138, variant: "ice" },
+          { x: 2016, y: 196, width: 106, height: 18, variant: "bridge" },
+          { x: 2168, y: 176, width: 432, height: 184, variant: "ice" },
         ],
         cornices: [
-          { x: 270, y: 92, width: 44, height: 13, active: true, kind: "overhead", moveRange: 28, moveSpeed: 1.35, phaseOffset: 0.3, cycleDuration: 2.2, warningDuration: 1.15, reformDuration: 1.5 },
-          { x: 634, y: 212, width: 72, height: 16, active: true, kind: "platform", moveRange: 20, moveSpeed: 1.25, phaseOffset: 0.1, cycleDuration: 0, warningDuration: 1.0, reformDuration: 1.8 },
+          { x: 640, y: 212, width: 86, height: 16, active: true, kind: "platform", moveRange: 12, moveSpeed: 1.25, phaseOffset: 0.1, cycleDuration: 0, warningDuration: 1.0, reformDuration: 1.8 },
           { x: 850, y: 86, width: 46, height: 14, active: true, kind: "overhead", moveRange: 34, moveSpeed: 1.5, phaseOffset: 1.0, cycleDuration: 2.0, warningDuration: 1.05, reformDuration: 1.45 },
-          { x: 1407, y: 214, width: 70, height: 16, active: true, kind: "platform", moveRange: 22, moveSpeed: 1.4, phaseOffset: 1.5, cycleDuration: 0, warningDuration: 0.95, reformDuration: 1.8 },
-          { x: 1760, y: 82, width: 50, height: 14, active: true, kind: "overhead", moveRange: 40, moveSpeed: 1.7, phaseOffset: 0.6, cycleDuration: 1.75, warningDuration: 0.95, reformDuration: 1.35 },
-          { x: 2025, y: 74, width: 42, height: 13, active: true, kind: "overhead", moveRange: 26, moveSpeed: 1.8, phaseOffset: 1.9, cycleDuration: 1.65, warningDuration: 0.9, reformDuration: 1.3 },
+          { x: 1428, y: 214, width: 82, height: 16, active: true, kind: "platform", moveRange: 12, moveSpeed: 1.35, phaseOffset: 1.5, cycleDuration: 0, warningDuration: 0.95, reformDuration: 1.8 },
+          { x: 2048, y: 74, width: 42, height: 13, active: true, kind: "overhead", moveRange: 26, moveSpeed: 1.75, phaseOffset: 1.9, cycleDuration: 1.7, warningDuration: 0.95, reformDuration: 1.3 },
+        ],
+        crystalPrisms: [
+          {
+            id: 1,
+            x: 430,
+            y: 226,
+            targetSilhouetteId: 1,
+            presetAnglesDeg: [-54, -26, -3, 18],
+            initialStep: 0,
+            alignedStep: 2,
+            sourceX: 406,
+            sourceY: 76,
+            maxRayDist: 220,
+          },
+          {
+            id: 2,
+            x: 1200,
+            y: 234,
+            targetSilhouetteId: 2,
+            presetAnglesDeg: [-58, -32, -3, -152],
+            initialStep: 0,
+            alignedStep: 2,
+            sourceX: 1178,
+            sourceY: 78,
+            maxRayDist: 240,
+          },
+          {
+            id: 3,
+            x: 1756,
+            y: 222,
+            targetSilhouetteId: 3,
+            presetAnglesDeg: [-145, -42, -3, 28],
+            initialStep: 0,
+            alignedStep: 2,
+            sourceX: 1732,
+            sourceY: 74,
+            maxRayDist: 230,
+          },
+        ],
+        crystalObstacles: [
+          { kind: "beam", x: 274, y: 66, width: 18, height: 34, beamHeight: 156, cyclePeriod: 3.4, chargeDuration: 1.15, activeDuration: 0.8, phaseOffset: 0.3 },
+          { kind: "blocker", x: 1256, y: 162, width: 16, height: 38, moveRangeY: 26, moveSpeed: 1.45, phaseOffset: 0.8 },
+          { kind: "beam", x: 1606, y: 54, width: 18, height: 32, beamHeight: 108, cyclePeriod: 3.2, chargeDuration: 1.1, activeDuration: 0.78, phaseOffset: 1.4 },
+          { kind: "blocker", x: 1804, y: 162, width: 16, height: 34, moveRangeY: 18, moveSpeed: 1.75, phaseOffset: 1.2 },
+          { kind: "beam", x: 2060, y: 52, width: 18, height: 30, beamHeight: 114, cyclePeriod: 3.0, chargeDuration: 1.05, activeDuration: 0.78, phaseOffset: 2.1 },
         ],
         beacons: [
           { x: 138, y: 288, scale: 0.95 },
-          { x: 420, y: 226, scale: 1.0 },
+          { x: 406, y: 226, scale: 1.0 },
           { x: 830, y: 236, scale: 0.92 },
-          { x: 1190, y: 234, scale: 1.05 },
-          { x: 1602, y: 194, scale: 0.88 },
-          { x: 1898, y: 222, scale: 1.0 },
+          { x: 1180, y: 234, scale: 1.05 },
+          { x: 1584, y: 194, scale: 0.88 },
+          { x: 1922, y: 222, scale: 1.0 },
           { x: 2260, y: 176, scale: 1.2 },
         ],
         silhouettes: [
-          { id: 1, x: 480, y: 226, lightAngleDeg: -48 },
-          { id: 2, x: 1235, y: 234, lightAngleDeg: -128 },
-          { id: 3, x: 1790, y: 222, lightAngleDeg: -68 },
+          { id: 1, x: 528, y: 226, lightAngleDeg: -48, requiresRefraction: true, linkedPrismId: 1 },
+          { id: 2, x: 1324, y: 234, lightAngleDeg: -128, requiresRefraction: true, linkedPrismId: 2 },
+          { id: 3, x: 1868, y: 222, lightAngleDeg: -68, requiresRefraction: true, linkedPrismId: 3 },
         ],
         checkpoints: [
-          { id: 1, x: 536, y: 226, label: "PRISM OVERLOOK" },
-          { id: 2, x: 1298, y: 234, label: "VEIL ARCH" },
-          { id: 3, x: 1860, y: 222, label: "REFRACTION GATE" },
+          { id: 1, x: 562, y: 226, label: "PRISM OVERLOOK" },
+          { id: 2, x: 1354, y: 234, label: "VEIL ARCH" },
+          { id: 3, x: 1922, y: 222, label: "REFRACTION GATE" },
         ],
-        exitPortal: { x: 2440, y: 176 },
+        exitPortal: { x: 2450, y: 176 },
         tutorialSigns: [
-          { x: 112, y: 175, line1: "SECTOR 03 // CRYSTAL VEIL", line2: "Precision ±8° iris • Mind shifting refraction spires" },
-          { x: 1245, y: 124, line1: "DRIFTING CORNICE AHEAD", line2: "Time each leap as crumbling ledges stabilize" },
+          { x: 110, y: 175, line1: "SECTOR 03 // CRYSTAL VEIL", line2: "Tune Crystal Prisms [W/↑/G or Click] to refract light" },
+          { x: 1215, y: 122, line1: "SHUTTER BLOCKER", line2: "Time crystal gates so refracted beams hit the target" },
+          { x: 2015, y: 118, line1: "PULSING CAVERN BEAM", line2: "Cross cavern bridges cleanly before amber charge fires" },
         ],
       },
     },
@@ -1423,6 +1467,16 @@
       }
     }
 
+    playCrystalTune(aligned = false) {
+      if (aligned) {
+        this._noiseBurst(0.03, 2800, "highpass", 0.045, 0, 1.8);
+        this._tone(740, 1108.73, 0.14, "sine", 0.11);
+        this._tone(1479.98, 1479.98, 0.16, "triangle", 0.06, 0.04);
+      } else {
+        this._tone(520, 620, 0.065, "triangle", 0.07);
+      }
+    }
+
     playAlignmentLock() {
       this._noiseBurst(0.02, 2400, "bandpass", 0.04, 0, 2.0);
       this._tone(659.25, 880, 0.09, "sine", 0.12);
@@ -1566,6 +1620,7 @@
         rotCcw: false,
         rotCw: false,
         expose: false,
+        interact: false,
       };
       this._touchHorizStack = [];
       this._touchRotStack = [];
@@ -1650,6 +1705,23 @@
         }
       }
 
+      if (action === "interact") {
+        this.touch.interact = active;
+        if (active) {
+          if (!this.keysDown.has("KeyG")) {
+            this.keysPressed.add("KeyG");
+          }
+          this.keysDown.add("KeyG");
+          this.mouse.isDown = false;
+          this.mouse.movedThisFrame = false;
+        } else {
+          if (this.keysDown.delete("KeyG")) {
+            this.keysReleased.add("KeyG");
+          }
+        }
+        return;
+      }
+
       if (action === "jump") {
         this.touch.jump = active;
         if (active) {
@@ -1696,6 +1768,12 @@
       this.touch.rotCcw = false;
       this.touch.rotCw = false;
       this.touch.expose = false;
+      if (this.touch.interact) {
+        this.touch.interact = false;
+        if (this.keysDown.delete("KeyG")) {
+          this.keysReleased.add("KeyG");
+        }
+      }
       this._touchHorizStack = [];
       this._touchRotStack = [];
     }
@@ -2511,7 +2589,9 @@
       const farPeaks = t.landmark === "arches" ? this.alpinePeaks : this.farPeaks;
       this._renderRidge(ctx, farPeaks, cameraX * 0.13, t.farFill, t.farHi);
       this._renderRidge(ctx, this.midSpires, cameraX * 0.3, t.midFill, t.midHi);
-      if (t.landmark === "arches") {
+      if (t.key === "veil") {
+        this._renderCavernVaultAndCrystals(ctx, cameraX * 0.35, time, quality);
+      } else if (t.landmark === "arches") {
         this._renderIcefieldArches(ctx, cameraX * 0.36, time, quality);
       } else {
         this._renderApertureMonoliths(ctx, cameraX * 0.38, time, quality);
@@ -2746,6 +2826,79 @@
       }
     }
 
+    _renderCavernVaultAndCrystals(ctx, offsetX, time, quality = "high") {
+      const highDetail = quality !== "balanced";
+      // Overhead glacier cavern roof ridge & ceiling crystal vault
+      ctx.fillStyle = "#040c1f";
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      for (let sx = 0; sx <= CONFIG.WIDTH + 48; sx += 48) {
+        const wave = Math.sin((sx + offsetX * 0.45) * 0.022) * 14 + Math.cos((sx + offsetX * 0.28) * 0.055) * 7;
+        ctx.lineTo(sx, 26 + wave);
+      }
+      ctx.lineTo(CONFIG.WIDTH, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glowing crystal cavern formations rising from cavern terraces & ceiling stalactites
+      const span = 960;
+      const positions = [95, 290, 485, 690, 845];
+      for (let i = 0; i < positions.length; i++) {
+        const rawX = positions[i] - ((offsetX * 0.72) % span);
+        for (let wrap = 0; wrap <= 1; wrap++) {
+          const sx = Math.round(rawX + wrap * span);
+          if (sx < -80 || sx > CONFIG.WIDTH + 80) continue;
+
+          // Hanging translucent violet-cyan crystal spire from cavern ceiling
+          const ceilH = 48 + (i % 3) * 16;
+          ctx.fillStyle = i % 2 === 0 ? "rgba(74, 152, 245, 0.32)" : "rgba(136, 110, 255, 0.28)";
+          ctx.beginPath();
+          ctx.moveTo(sx - 12, 0);
+          ctx.lineTo(sx + 14, 0);
+          ctx.lineTo(sx + 7, ceilH * 0.68);
+          ctx.lineTo(sx + 1, ceilH);
+          ctx.lineTo(sx - 6, ceilH * 0.64);
+          ctx.closePath();
+          ctx.fill();
+
+          if (highDetail) {
+            ctx.fillStyle = "rgba(180, 245, 255, 0.24)";
+            ctx.beginPath();
+            ctx.moveTo(sx - 6, 0);
+            ctx.lineTo(sx + 2, 0);
+            ctx.lineTo(sx + 1, ceilH - 4);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // Background glowing cavern floor crystal pillar + prism arch rib
+          const baseY = 305;
+          const colH = 82 + ((i + 1) % 3) * 26;
+          const topY = baseY - colH;
+          const pulse = 0.55 + 0.45 * Math.sin(time * 2.1 + i * 1.3);
+          ctx.fillStyle = "rgba(14, 42, 86, 0.78)";
+          ctx.beginPath();
+          ctx.moveTo(sx - 16, baseY + 60);
+          ctx.lineTo(sx - 12, topY + 18);
+          ctx.lineTo(sx, topY);
+          ctx.lineTo(sx + 14, topY + 20);
+          ctx.lineTo(sx + 18, baseY + 60);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = `rgba(98, 224, 255, ${(0.22 * pulse).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.moveTo(sx - 6, baseY + 20);
+          ctx.lineTo(sx - 5, topY + 16);
+          ctx.lineTo(sx, topY + 2);
+          ctx.lineTo(sx + 4, topY + 18);
+          ctx.lineTo(sx + 3, baseY + 20);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
+
     renderForegroundMist(ctx, time, themeName = "ridge", quality = "high") {
       const t = ENVIRONMENT_THEMES[themeName] || ENVIRONMENT_THEMES.ridge;
       const cache = getCtxRenderCache(ctx);
@@ -2770,6 +2923,465 @@
         const shiftB = Math.round(Math.cos(time * (t.mistSpeed * 0.78)) * 34);
         ctx.fillStyle = t.mistBandB;
         ctx.fillRect(shiftB - 34, CONFIG.HEIGHT - 38, CONFIG.WIDTH + 68, 9);
+      }
+    }
+  }
+
+  /**
+   * Optical ray-segment intersection helpers for genuine beam blocking and refraction hits.
+   */
+  function raycastSegmentAgainstRect(ox, oy, dx, dy, maxDist, rect) {
+    let tMin = 0;
+    let tMax = maxDist;
+    if (Math.abs(dx) < 1e-8) {
+      if (ox < rect.x || ox > rect.x + rect.width) return Infinity;
+    } else {
+      const invDx = 1 / dx;
+      let t1 = (rect.x - ox) * invDx;
+      let t2 = (rect.x + rect.width - ox) * invDx;
+      if (t1 > t2) {
+        const tmp = t1;
+        t1 = t2;
+        t2 = tmp;
+      }
+      tMin = Math.max(tMin, t1);
+      tMax = Math.min(tMax, t2);
+      if (tMin > tMax) return Infinity;
+    }
+    if (Math.abs(dy) < 1e-8) {
+      if (oy < rect.y || oy > rect.y + rect.height) return Infinity;
+    } else {
+      const invDy = 1 / dy;
+      let t1 = (rect.y - oy) * invDy;
+      let t2 = (rect.y + rect.height - oy) * invDy;
+      if (t1 > t2) {
+        const tmp = t1;
+        t1 = t2;
+        t2 = tmp;
+      }
+      tMin = Math.max(tMin, t1);
+      tMax = Math.min(tMax, t2);
+      if (tMin > tMax) return Infinity;
+    }
+    return tMin >= 0 && tMin <= maxDist ? tMin : Infinity;
+  }
+
+  function raycastCircleHit(ox, oy, dx, dy, maxDist, cx, cy, r) {
+    const fx = ox - cx;
+    const fy = oy - cy;
+    const b = 2 * (fx * dx + fy * dy);
+    const c = fx * fx + fy * fy - r * r;
+    const disc = b * b - 4 * c;
+    if (disc < 0) return Infinity;
+    const sqrtD = Math.sqrt(disc);
+    const t1 = (-b - sqrtD) * 0.5;
+    if (t1 >= 0 && t1 <= maxDist) return t1;
+    const t2 = (-b + sqrtD) * 0.5;
+    if (t2 >= 0 && t2 <= maxDist) return t2;
+    return Infinity;
+  }
+
+  /**
+   * Interactive cavern crystal refraction unit redirecting skylight toward a target silhouette.
+   */
+  class CrystalPrism {
+    constructor(options) {
+      this.id = options.id;
+      this.x = options.x;
+      this.y = options.y;
+      this.targetSilhouetteId = options.targetSilhouetteId;
+      this.presetAnglesDeg = Array.isArray(options.presetAnglesDeg) && options.presetAnglesDeg.length > 0
+        ? options.presetAnglesDeg
+        : [-60, -25, 0, 22];
+      this.initialStep = Number.isInteger(options.initialStep) ? options.initialStep : 0;
+      this.alignedStep = Number.isInteger(options.alignedStep) ? options.alignedStep : 2;
+      this.sourceX = typeof options.sourceX === "number" ? options.sourceX : this.x - 12;
+      this.sourceY = typeof options.sourceY === "number" ? options.sourceY : Math.max(24, this.y - 135);
+      this.maxRayDist = options.maxRayDist || 360;
+      this.interactRadius = 58;
+      this.reset();
+    }
+
+    reset() {
+      this.stepIndex = this.initialStep % this.presetAnglesDeg.length;
+      const deg = this.presetAnglesDeg[this.stepIndex];
+      this.angle = (deg * Math.PI) / 180;
+      this.displayAngle = this.angle;
+      this.state = "MISALIGNED";
+      this.isAlignedToTarget = false;
+      this.rayEndDist = this.maxRayDist;
+      this.hitX = this.x + Math.cos(this.angle) * this.maxRayDist;
+      this.hitY = this.y - 16 + Math.sin(this.angle) * this.maxRayDist;
+    }
+
+    forceAligned() {
+      this.stepIndex = this.alignedStep % this.presetAnglesDeg.length;
+      this.angle = (this.presetAnglesDeg[this.stepIndex] * Math.PI) / 180;
+      this.displayAngle = this.angle;
+    }
+
+    getCenter() {
+      return { x: this.x, y: this.y - 16 };
+    }
+
+    isPlayerNear(player, radius = this.interactRadius) {
+      if (!player) return false;
+      const pcx = player.x + player.width * 0.5;
+      const pcy = player.y + player.height * 0.5;
+      const c = this.getCenter();
+      return Math.hypot(pcx - c.x, pcy - c.y) <= radius;
+    }
+
+    rotateStep(linkedSilhouette, blockers, solidPlatforms, particles, audio) {
+      this.stepIndex = (this.stepIndex + 1) % this.presetAnglesDeg.length;
+      this.angle = (this.presetAnglesDeg[this.stepIndex] * Math.PI) / 180;
+      this.evaluateBeam(linkedSilhouette, blockers, solidPlatforms);
+
+      const c = this.getCenter();
+      if (particles) {
+        const sparkCol = this.isAlignedToTarget
+          ? "#6effc8"
+          : this.state === "BLOCKED"
+            ? "#ff9f43"
+            : "#7be8ff";
+        particles.spawnLightPulse(c.x, c.y, sparkCol);
+        particles.spawnSnowBurst(c.x, c.y, 8, 70, -50, sparkCol);
+        const label = this.isAlignedToTarget
+          ? "REFRACTION LOCKED!"
+          : this.state === "BLOCKED"
+            ? "PATH BLOCKED!"
+            : "PRISM TUNED";
+        particles.spawnFloatingText(c.x, c.y - 22, label, sparkCol);
+      }
+      if (audio) {
+        audio.playCrystalTune(this.isAlignedToTarget);
+      }
+      return this.state;
+    }
+
+    update(dt, linkedSilhouette, blockers, solidPlatforms) {
+      const diff = normalizeAngle(this.angle - this.displayAngle);
+      this.displayAngle = normalizeAngle(this.displayAngle + diff * (1 - Math.exp(-16 * dt)));
+      this.evaluateBeam(linkedSilhouette, blockers, solidPlatforms);
+    }
+
+    evaluateBeam(linkedSilhouette, blockers, solidPlatforms) {
+      const c = this.getCenter();
+      const dx = Math.cos(this.angle);
+      const dy = Math.sin(this.angle);
+      let nearestBlocker = this.maxRayDist;
+
+      // Test ray against active crystal blockers and solid world platforms (ignoring thin ledge under prism)
+      if (blockers) {
+        for (let i = 0; i < blockers.length; i++) {
+          const b = blockers[i];
+          if (!b.isSolid || !b.isSolid()) continue;
+          const t = raycastSegmentAgainstRect(c.x, c.y, dx, dy, nearestBlocker, b);
+          if (t < nearestBlocker) nearestBlocker = t;
+        }
+      }
+      if (solidPlatforms) {
+        for (let i = 0; i < solidPlatforms.length; i++) {
+          const p = solidPlatforms[i];
+          if (!p.isSolid || !p.isSolid()) continue;
+          if (p.y >= this.y - 2 && this.x >= p.x && this.x <= p.x + p.width) continue;
+          const t = raycastSegmentAgainstRect(c.x, c.y, dx, dy, nearestBlocker, p);
+          if (t < nearestBlocker) nearestBlocker = t;
+        }
+      }
+
+      let targetHitDist = Infinity;
+      if (linkedSilhouette) {
+        const sc = linkedSilhouette.getCenter();
+        targetHitDist = raycastCircleHit(c.x, c.y, dx, dy, this.maxRayDist, sc.x, sc.y, 22);
+      }
+
+      if (targetHitDist < Infinity && targetHitDist <= nearestBlocker + 1) {
+        this.state = "ALIGNED";
+        this.isAlignedToTarget = true;
+        this.rayEndDist = targetHitDist;
+      } else if (nearestBlocker < this.maxRayDist) {
+        this.state = "BLOCKED";
+        this.isAlignedToTarget = false;
+        this.rayEndDist = nearestBlocker;
+      } else {
+        this.state = "MISALIGNED";
+        this.isAlignedToTarget = false;
+        this.rayEndDist = this.maxRayDist;
+      }
+      this.hitX = c.x + dx * this.rayEndDist;
+      this.hitY = c.y + dy * this.rayEndDist;
+    }
+
+    render(ctx, cameraX, time, player, isTouchDevice = false) {
+      const c = this.getCenter();
+      const sx = Math.round(c.x - cameraX);
+      const sy = Math.round(this.y);
+      const cy = Math.round(c.y);
+      if (sx < -260 || sx > CONFIG.WIDTH + 260) return;
+
+      const srcX = Math.round(this.sourceX - cameraX);
+      const srcY = Math.round(this.sourceY);
+      const ex = Math.round(this.hitX - cameraX);
+      const ey = Math.round(this.hitY);
+
+      // Incoming ambient cavern light feeding the crystal prism
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = "rgba(135, 228, 255, 0.24)";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(srcX, srcY);
+      ctx.lineTo(sx, cy);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(210, 250, 255, 0.52)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(srcX, srcY);
+      ctx.lineTo(sx, cy);
+      ctx.stroke();
+
+      // Outgoing refracted ray showing genuine physics hit state
+      if (this.state === "ALIGNED") {
+        const pulse = 0.8 + 0.2 * Math.sin(time * 8);
+        ctx.strokeStyle = `rgba(92, 245, 210, ${(0.28 * pulse).toFixed(2)})`;
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(sx, cy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+        ctx.strokeStyle = "#8cffda";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(sx, cy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      } else if (this.state === "BLOCKED") {
+        ctx.strokeStyle = "rgba(255, 130, 95, 0.68)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(sx, cy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#ff9f43";
+        ctx.beginPath();
+        ctx.arc(ex, ey, 3.5 + Math.sin(time * 16) * 1.2, 0, TWO_PI);
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = "rgba(170, 145, 255, 0.42)";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(sx, cy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Crystal pedestal & rotating faceted reflector housing
+      ctx.fillStyle = "#0e294a";
+      ctx.beginPath();
+      ctx.moveTo(sx - 9, sy);
+      ctx.lineTo(sx - 6, sy - 6);
+      ctx.lineTo(sx + 6, sy - 6);
+      ctx.lineTo(sx + 9, sy);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(sx, cy);
+      ctx.rotate(this.displayAngle);
+      ctx.fillStyle = this.isAlignedToTarget ? "#236878" : this.state === "BLOCKED" ? "#5c2a3a" : "#1c4375";
+      ctx.strokeStyle = this.isAlignedToTarget ? "#8cffda" : this.state === "BLOCKED" ? "#ff9f43" : "#7be8ff";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-7, -9);
+      ctx.lineTo(9, 0);
+      ctx.lineTo(-7, 9);
+      ctx.lineTo(-10, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#e6fcff";
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.5, 0, TWO_PI);
+      ctx.fill();
+      ctx.restore();
+
+      // Nearby interaction prompt cleanly centered above prism
+      if (this.isPlayerNear(player)) {
+        const prompt = isTouchDevice ? "TUNE ◈" : "[W/G/CLICK] TUNE";
+        ctx.font = "bold 7px Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "rgba(6, 20, 42, 0.85)";
+        ctx.fillRect(sx - 34, cy - 26, 68, 12);
+        ctx.strokeStyle = this.isAlignedToTarget ? "rgba(110, 255, 200, 0.72)" : "rgba(92, 230, 255, 0.65)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(sx - 34, cy - 26, 68, 12);
+        ctx.fillStyle = this.isAlignedToTarget ? "#8cffda" : "#d9f6ff";
+        ctx.fillText(prompt, sx, cy - 17);
+        ctx.textAlign = "left";
+      }
+    }
+  }
+
+  /**
+   * Level 3 cavern crystal hazards: oscillating shutter blockers & pulsing energy beams.
+   */
+  class CrystalObstacle {
+    constructor(options) {
+      this.originX = options.x;
+      this.originY = options.y;
+      this.x = options.x;
+      this.y = options.y;
+      this.width = options.width || 18;
+      this.height = options.height || 44;
+      this.kind = options.kind || "blocker"; // "blocker" | "beam"
+      this.moveRangeY = options.moveRangeY || 0;
+      this.moveSpeed = options.moveSpeed || 1.4;
+      this.phaseOffset = options.phaseOffset || 0;
+      this.cyclePeriod = options.cyclePeriod || 3.4;
+      this.chargeDuration = options.chargeDuration || 1.15;
+      this.activeDuration = options.activeDuration || 0.85;
+      this.beamHeight = options.beamHeight || 130;
+      this.reset();
+    }
+
+    reset() {
+      this.timer = this.phaseOffset || 0;
+      this.prevY = this.originY;
+      this.x = this.originX;
+      this.y = this.originY;
+      this.beamState = "IDLE"; // "IDLE" | "CHARGING" | "ACTIVE"
+      this.chargeRatio = 0;
+      this._warnedThisCycle = false;
+    }
+
+    isSolid() {
+      return this.kind === "blocker";
+    }
+
+    update(dt, player = null, audio = null, particles = null) {
+      if (dt <= 0) return;
+      this.prevY = this.y;
+      this.timer += dt;
+
+      if (this.kind === "blocker") {
+        if (this.moveRangeY > 0) {
+          this.y = this.originY + Math.sin(this.timer * this.moveSpeed + this.phaseOffset) * this.moveRangeY;
+        }
+      } else if (this.kind === "beam") {
+        const tMod = this.timer % this.cyclePeriod;
+        const idleDur = Math.max(0.4, this.cyclePeriod - this.chargeDuration - this.activeDuration);
+        if (tMod < idleDur) {
+          this.beamState = "IDLE";
+          this.chargeRatio = 0;
+          this._warnedThisCycle = false;
+        } else if (tMod < idleDur + this.chargeDuration) {
+          this.beamState = "CHARGING";
+          this.chargeRatio = Math.min(1, (tMod - idleDur) / this.chargeDuration);
+          if (!this._warnedThisCycle) {
+            this._warnedThisCycle = true;
+            if (audio && player && Math.abs(player.x - this.x) <= 440) {
+              audio.playCorniceWarning();
+            }
+          }
+          if (particles && Math.random() < 0.25) {
+            particles.spawnSnowBurst(this.x + this.width * 0.5, this.y + this.height, 1, 20, 40, "#c89eff");
+          }
+        } else {
+          this.beamState = "ACTIVE";
+          this.chargeRatio = 1;
+        }
+      }
+    }
+
+    overlapsHazard(player) {
+      if (!player || this.kind !== "beam" || this.beamState !== "ACTIVE") return false;
+      const beamX = this.x + this.width * 0.5 - 4;
+      const beamW = 8;
+      const beamY = this.y + this.height;
+      return (
+        player.x + 2 < beamX + beamW &&
+        player.x + player.width - 2 > beamX &&
+        player.y + 2 < beamY + this.beamHeight &&
+        player.y + player.height - 2 > beamY
+      );
+    }
+
+    render(ctx, cameraX, time, interpAlpha = 1) {
+      const rx = Math.round(this.x - cameraX);
+      if (rx + this.width < -40 || rx > CONFIG.WIDTH + 40) return;
+
+      if (this.kind === "blocker") {
+        const ry = Math.round(this.prevY + (this.y - this.prevY) * interpAlpha);
+        ctx.fillStyle = "#173766";
+        ctx.beginPath();
+        ctx.moveTo(rx + 2, ry);
+        ctx.lineTo(rx + this.width - 2, ry);
+        ctx.lineTo(rx + this.width, ry + this.height * 0.5);
+        ctx.lineTo(rx + this.width - 2, ry + this.height);
+        ctx.lineTo(rx + 2, ry + this.height);
+        ctx.lineTo(rx, ry + this.height * 0.5);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "#7b8cff";
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+
+        ctx.fillStyle = "rgba(180, 220, 255, 0.3)";
+        ctx.fillRect(rx + 4, ry + 5, 3, this.height - 10);
+        return;
+      }
+
+      // Ceiling pulse emitter housing + warning / active beam
+      const sx = Math.round(this.x);
+      const cx = sx - Math.round(cameraX) + Math.round(this.width * 0.5);
+      const sy = Math.round(this.y);
+      const shake = this.beamState === "CHARGING" ? Math.round(Math.sin(time * 48) * 1.2) : 0;
+
+      ctx.fillStyle = "#162d58";
+      ctx.beginPath();
+      ctx.moveTo(cx - 8 + shake, sy);
+      ctx.lineTo(cx + 8 + shake, sy);
+      ctx.lineTo(cx + 4 + shake, sy + this.height);
+      ctx.lineTo(cx - 4 + shake, sy + this.height);
+      ctx.closePath();
+      ctx.fill();
+
+      const emitterCol =
+        this.beamState === "ACTIVE"
+          ? "#ff5c9e"
+          : this.beamState === "CHARGING"
+            ? "#ffd166"
+            : "#6fd4ff";
+      ctx.fillStyle = emitterCol;
+      ctx.beginPath();
+      ctx.arc(cx + shake, sy + this.height, 3, 0, TWO_PI);
+      ctx.fill();
+
+      if (this.beamState === "CHARGING") {
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 209, 102, ${(0.35 + 0.5 * this.chargeRatio).toFixed(2)})`;
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(cx, sy + this.height + 2);
+        ctx.lineTo(cx, sy + this.height + this.beamHeight);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      } else if (this.beamState === "ACTIVE") {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.fillStyle = "rgba(255, 82, 148, 0.34)";
+        ctx.fillRect(cx - 6, sy + this.height, 12, this.beamHeight);
+        ctx.fillStyle = "rgba(255, 195, 230, 0.88)";
+        ctx.fillRect(cx - 2, sy + this.height, 4, this.beamHeight);
+        ctx.restore();
       }
     }
   }
@@ -4034,12 +4646,14 @@
    * Frozen silhouette target requiring precise aperture alignment + active light exposure.
    */
   class SilhouetteTarget {
-    constructor(id, x, y, lightAngleDeg, captureDuration = 1.15) {
+    constructor(id, x, y, lightAngleDeg, captureDuration = 1.15, options = {}) {
       this.id = id;
       this.x = x;
       this.y = y;
       this.lightAngle = (lightAngleDeg * Math.PI) / 180;
       this.captureDuration = captureDuration;
+      this.requiresRefraction = Boolean(options.requiresRefraction);
+      this.linkedPrismId = options.linkedPrismId || null;
       this.reset();
     }
 
@@ -4051,6 +4665,7 @@
       this.captureFlashTimer = 0;
       this.captureAnimProgress = 0;
       this.isReceivingBeam = false;
+      this.refractionReady = !this.requiresRefraction;
     }
 
     getCenter() {
@@ -4066,6 +4681,7 @@
 
     canCapture(player, aperture) {
       if (this.captured) return false;
+      if (this.requiresRefraction && !this.refractionReady) return false;
       if (!aperture || !aperture.lightActive || !aperture.isAligned) return false;
       if (aperture.activeTargetId !== null && aperture.activeTargetId !== this.id) return false;
       return this.isPlayerInRange(player);
@@ -4261,6 +4877,14 @@
       ctx.lineTo(sx, sy - 39);
       ctx.lineTo(sx + 6, sy - 33);
       ctx.stroke();
+
+      if (this.requiresRefraction && !this.refractionReady && !this.captured) {
+        ctx.font = "bold 7px Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ffd166";
+        ctx.fillText("NEEDS PRISM", sx, sy - 48);
+        ctx.textAlign = "left";
+      }
 
       // Resonance capture beam reaches ONLY the valid active target in range when aligned
       const inRange = this.isPlayerInRange(player);
@@ -5671,6 +6295,7 @@
         touchRotCcw: document.getElementById("touch-rot-ccw"),
         touchRotCw: document.getElementById("touch-rot-cw"),
         touchExpose: document.getElementById("touch-expose"),
+        touchInteract: document.getElementById("touch-interact"),
         menuOverlay: document.getElementById("menu-overlay"),
         levelSelectOverlay: document.getElementById("level-select-overlay"),
         instructionsOverlay: document.getElementById("instructions-overlay"),
@@ -5830,12 +6455,16 @@
       this.beacons = [];
       this.checkpoints = [];
       this.silhouettes = [];
+      this.crystalPrisms = [];
+      this.crystalObstacles = [];
+      this.crystalBlockers = [];
       this.hazards = [];
       this.exitPortal = null;
       this.tutorialSigns = [];
       this.activeCheckpoint = null;
       this.checkpointRespawnAllowed = false;
       this.checkpointRetryCount = 0;
+      this._prismDiagCooldown = 0;
       this._achievementQueue = [];
       this._achievementToastTimer = 0;
       this._activeToastItem = null;
@@ -5960,6 +6589,10 @@
       this.aperture.configure(cfg);
       this.player.setSpawn(cfg.spawnX, cfg.spawnY, cfg.worldWidth);
 
+      this.crystalPrisms = [];
+      this.crystalObstacles = [];
+      this.crystalBlockers = [];
+
       if (cfg.id === 1) {
         this._setupLevelOne(cfg);
       } else if (cfg.id === 2) {
@@ -5968,10 +6601,16 @@
         this._setupConfiguredLevel(cfg);
       }
 
+      this.crystalBlockers = this.crystalObstacles.filter((o) => o.isSolid());
       this.solidPlatforms = [
         ...this.platforms,
         ...this.cornices.filter((c) => c.kind === "platform"),
+        ...this.crystalBlockers,
       ];
+
+      if (this.ui.touchInteract) {
+        this.ui.touchInteract.classList.toggle("hidden", this.crystalPrisms.length === 0);
+      }
 
       this._buildSilhouettePips();
       this.resetRun();
@@ -5986,8 +6625,18 @@
       );
       this.cornices = layout.cornices.map((c) => new SnowCornice(c));
       this.beacons = layout.beacons.map((b) => new CrystalBeacon(b.x, b.y, b.scale || 1));
+      this.crystalObstacles = Array.isArray(layout.crystalObstacles)
+        ? layout.crystalObstacles.map((o) => new CrystalObstacle(o))
+        : [];
+      this.crystalPrisms = Array.isArray(layout.crystalPrisms)
+        ? layout.crystalPrisms.map((p) => new CrystalPrism(p))
+        : [];
       this.silhouettes = layout.silhouettes.map(
-        (s) => new SilhouetteTarget(s.id, s.x, s.y, s.lightAngleDeg, cfg.captureDuration)
+        (s) =>
+          new SilhouetteTarget(s.id, s.x, s.y, s.lightAngleDeg, cfg.captureDuration, {
+            requiresRefraction: Boolean(s.requiresRefraction),
+            linkedPrismId: s.linkedPrismId || null,
+          })
       );
       this.checkpoints = layout.checkpoints.map(
         (cp) => new CheckpointMarker(cp.id, cp.x, cp.y, cp.label)
@@ -6362,6 +7011,7 @@
         rotCcw: this.ui.touchRotCcw,
         rotCw: this.ui.touchRotCw,
         expose: this.ui.touchExpose,
+        interact: this.ui.touchInteract,
       };
       this._touchButtons = touchButtons;
 
@@ -6472,6 +7122,7 @@
       bindTouchHold(this.ui.touchRotCcw, "rotCcw");
       bindTouchHold(this.ui.touchRotCw, "rotCw");
       bindTouchHold(this.ui.touchExpose, "expose");
+      bindTouchHold(this.ui.touchInteract, "interact");
     }
 
     _performProgressReset(source = "settings") {
@@ -7184,6 +7835,7 @@
           this.ui.touchRotCcw,
           this.ui.touchRotCw,
           this.ui.touchExpose,
+          this.ui.touchInteract,
         ]) {
           if (btn) btn.classList.remove("is-active");
         }
@@ -7311,14 +7963,36 @@
       for (const cp of this.checkpoints) {
         cp.reset();
       }
+      for (const obs of this.crystalObstacles) {
+        obs.reset();
+      }
       for (const s of this.silhouettes) {
         s.reset();
       }
+      this._syncPrismsAndSilhouettes();
+      this._prismDiagCooldown = 0;
       if (this.exitPortal) {
         this.exitPortal.unlocked = false;
       }
       this.camera.reset(this.player.x, this.player.y);
       this._updateHud();
+    }
+
+    _syncPrismsAndSilhouettes() {
+      for (let i = 0; i < this.crystalPrisms.length; i++) {
+        const prism = this.crystalPrisms[i];
+        let linkedSil = null;
+        for (let k = 0; k < this.silhouettes.length; k++) {
+          if (this.silhouettes[k].id === prism.targetSilhouetteId) {
+            linkedSil = this.silhouettes[k];
+            break;
+          }
+        }
+        prism.evaluateBeam(linkedSil, this.crystalBlockers, this.solidPlatforms);
+        if (linkedSil && linkedSil.requiresRefraction) {
+          linkedSil.refractionReady = prism.isAlignedToTarget;
+        }
+      }
     }
 
     _saveCheckpointSnapshot(cp) {
@@ -7360,6 +8034,9 @@
       for (const c of this.cornices) {
         c.reset();
       }
+      for (const obs of this.crystalObstacles) {
+        obs.reset();
+      }
       for (const marker of this.checkpoints) {
         marker.activated = marker.id <= cp.id;
         marker.activationAnim = marker.id === cp.id ? 0.65 : 0;
@@ -7373,10 +8050,20 @@
           s.captureAnimProgress = 1;
           s.captureFlashTimer = 0;
           s.isReceivingBeam = false;
+          s.refractionReady = true;
         } else {
           s.reset();
         }
       }
+      for (const prism of this.crystalPrisms) {
+        if (cp.capturedIds.has(prism.targetSilhouetteId)) {
+          prism.forceAligned();
+        } else {
+          prism.reset();
+        }
+      }
+      this._syncPrismsAndSilhouettes();
+      this._prismDiagCooldown = 0;
 
       if (this.exitPortal) {
         this.exitPortal.unlocked =
@@ -7668,6 +8355,78 @@
       if (this.state === GAME_STATES.PLAYING) {
         // Latch edge inputs before fixed-step physics so fast/slow frame rates never drop or double-fire
         this.player.queueJumpInput(this.input);
+
+        // Crystal prism tuning via [W], [ArrowUp], [G], Touch interact, or clicking directly on a prism
+        let interactedWithPrism = false;
+        if (this.crystalPrisms.length > 0) {
+          const clickInteract = this.input.mouse.justClicked;
+          if (clickInteract) {
+            const worldMx = this.input.mouse.x + this.camera.x;
+            const worldMy = this.input.mouse.y + this.camera.y;
+            let clickedPrism = null;
+            let bestClickDist = 30;
+            for (const prism of this.crystalPrisms) {
+              if (!prism.isPlayerNear(this.player, 145)) continue;
+              const pc = prism.getCenter();
+              const d = Math.hypot(worldMx - pc.x, worldMy - pc.y);
+              if (d <= bestClickDist) {
+                bestClickDist = d;
+                clickedPrism = prism;
+              }
+            }
+            if (clickedPrism) {
+              let linkedSil = null;
+              for (const s of this.silhouettes) {
+                if (s.id === clickedPrism.targetSilhouetteId) {
+                  linkedSil = s;
+                  break;
+                }
+              }
+              clickedPrism.rotateStep(linkedSil, this.crystalBlockers, this.solidPlatforms, this.particles, this.audio);
+              if (linkedSil && linkedSil.requiresRefraction) {
+                linkedSil.refractionReady = clickedPrism.isAlignedToTarget;
+              }
+              this.input.mouse.justClicked = false;
+              this.input.mouse.isDown = false;
+              this.aperture.closeShutter(false);
+              interactedWithPrism = true;
+            }
+          }
+
+          const keyInteract =
+            this.input.consumePressed("KeyG") ||
+            this.input.consumePressed("KeyW") ||
+            this.input.consumePressed("ArrowUp");
+          if (keyInteract && !interactedWithPrism) {
+            let nearestPrism = null;
+            let bestDist = Infinity;
+            const pcx = this.player.x + this.player.width * 0.5;
+            const pcy = this.player.y + this.player.height * 0.5;
+            for (const prism of this.crystalPrisms) {
+              if (!prism.isPlayerNear(this.player, 68)) continue;
+              const c = prism.getCenter();
+              const d = Math.hypot(pcx - c.x, pcy - c.y);
+              if (d < bestDist) {
+                bestDist = d;
+                nearestPrism = prism;
+              }
+            }
+            if (nearestPrism) {
+              let linkedSil = null;
+              for (const s of this.silhouettes) {
+                if (s.id === nearestPrism.targetSilhouetteId) {
+                  linkedSil = s;
+                  break;
+                }
+              }
+              nearestPrism.rotateStep(linkedSil, this.crystalBlockers, this.solidPlatforms, this.particles, this.audio);
+              if (linkedSil && linkedSil.requiresRefraction) {
+                linkedSil.refractionReady = nearestPrism.isAlignedToTarget;
+              }
+            }
+          }
+        }
+
         if (this.input.consumePressed("KeyF")) {
           this.aperture.queueExposureToggle();
         }
@@ -7677,6 +8436,7 @@
 
         const prevCamX = this.camera.x;
         this.levelBannerTimer = Math.max(0, this.levelBannerTimer - dt);
+        this._prismDiagCooldown = Math.max(0, this._prismDiagCooldown - dt);
         this.physicsAccumulator += dt;
         let subSteps = 0;
 
@@ -7688,6 +8448,42 @@
 
           for (let i = 0; i < this.cornices.length; i++) {
             this.cornices[i].update(stepDt, this.elapsedPlayTime, this.hazards, this.particles, this.player, this.audio);
+          }
+
+          for (let i = 0; i < this.crystalObstacles.length; i++) {
+            const obs = this.crystalObstacles[i];
+            obs.update(stepDt, this.player, this.audio, this.particles);
+            if (obs.overlapsHazard(this.player)) {
+              this.audio.playCrash();
+              this.particles.spawnSnowBurst(
+                this.player.x + 7,
+                this.player.y + 8,
+                16,
+                110,
+                -80,
+                "#ff5c9e"
+              );
+              this._triggerFail(
+                "SHATTERED BY CRYSTAL BEAM",
+                "Avoid pulsing cavern crystal beams—move during the amber charge warning."
+              );
+              return;
+            }
+          }
+
+          for (let i = 0; i < this.crystalPrisms.length; i++) {
+            const prism = this.crystalPrisms[i];
+            let linkedSil = null;
+            for (let k = 0; k < this.silhouettes.length; k++) {
+              if (this.silhouettes[k].id === prism.targetSilhouetteId) {
+                linkedSil = this.silhouettes[k];
+                break;
+              }
+            }
+            prism.update(stepDt, linkedSil, this.crystalBlockers, this.solidPlatforms);
+            if (linkedSil && linkedSil.requiresRefraction) {
+              linkedSil.refractionReady = prism.isAlignedToTarget;
+            }
           }
 
           for (let i = this.hazards.length - 1; i >= 0; i--) {
@@ -7731,6 +8527,21 @@
           if (this.aperture.pendingDiagnostic) {
             this.showFeedback(this.aperture.pendingDiagnostic, 1.5);
             this.aperture.pendingDiagnostic = null;
+          } else if (
+            activeTarget &&
+            activeTarget.requiresRefraction &&
+            !activeTarget.refractionReady &&
+            this.aperture.lightActive &&
+            activeTarget.isPlayerInRange(this.player) &&
+            this._prismDiagCooldown <= 0
+          ) {
+            this._prismDiagCooldown = 1.4;
+            const linkedPrism = this.crystalPrisms.find((p) => p.targetSilhouetteId === activeTarget.id);
+            const msg =
+              linkedPrism && linkedPrism.state === "BLOCKED"
+                ? "BEAM BLOCKED // WAIT FOR SHUTTER GATE TO CLEAR"
+                : "NEEDS PRISM // TUNE CRYSTAL PRISM [W/G/CLICK]";
+            this.showFeedback(msg, 1.5);
           }
 
           for (const cp of this.checkpoints) {
@@ -7965,6 +8776,7 @@
       const touchMode = Boolean(this.input && this.input.touchDetected);
       const rotHint = touchMode ? "ROT L/R" : "Q/E or Mouse";
       const lightHint = touchMode ? "hold LIGHT" : "press [F] or hold [Click]";
+      const prismHint = touchMode ? "TUNE ◈" : "[W/↑/G] or Click Prism";
 
       const nearest = this._getNearestUncapturedSilhouette();
       let objectiveText = "";
@@ -7974,6 +8786,18 @@
             ? "Reach the Aurora Crown Summit Portal →"
             : "Enter the glowing Exit Aperture ahead →";
         objectiveText = `All silhouettes captured (${capturedCount}/${totalCount})! ${exitMsg}`;
+      } else if (
+        nearest &&
+        nearest.requiresRefraction &&
+        !nearest.refractionReady &&
+        (nearest.isPlayerInRange(this.player) || Math.abs(nearest.x - this.player.x) < 170)
+      ) {
+        const linkedPrism = this.crystalPrisms.find((p) => p.targetSilhouetteId === nearest.id);
+        if (linkedPrism && linkedPrism.state === "BLOCKED") {
+          objectiveText = `Beam blocked for Silhouette #${nearest.id} — wait for the crystal shutter gate to rise.`;
+        } else {
+          objectiveText = `Refract cavern light first! Use ${prismHint} until the crystal beam locks onto Silhouette #${nearest.id}.`;
+        }
       } else if (nearest && nearest.isPlayerInRange(this.player)) {
         if (!this.aperture.isAligned) {
           objectiveText = this.aperture.lightActive
@@ -8039,6 +8863,15 @@
 
       for (const hazard of this.hazards) {
         hazard.render(ctx, camX, alpha);
+      }
+
+      const showTouchHint = Boolean(this.input && this.input.touchDetected);
+      for (const obs of this.crystalObstacles) {
+        obs.render(ctx, camX, this.ambientTime, alpha);
+      }
+
+      for (const prism of this.crystalPrisms) {
+        prism.render(ctx, camX, this.ambientTime, this.player, showTouchHint);
       }
 
       let remainingSilhouettes = 0;
