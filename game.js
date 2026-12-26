@@ -517,7 +517,7 @@
       id: "ridge_clear",
       title: "RIDGE PIONEER",
       desc: "Complete Sector 01 // Frozen Ridge.",
-      conditionText: "Capture both Sector 01 silhouettes and enter the Exit Aperture.",
+      conditionText: "Capture all Sector 01 silhouettes and enter the Exit Aperture.",
       rarity: "COMMON",
       category: "EXPEDITION",
       icon: "▲",
@@ -532,10 +532,37 @@
       icon: "❄",
     },
     {
+      id: "veil_clear",
+      title: "CRYSTAL CARTOGRAPHER",
+      desc: "Complete Sector 03 // Crystal Veil.",
+      conditionText: "Refract cavern beams past crystal blockers and capture all Sector 03 silhouettes.",
+      rarity: "RARE",
+      category: "OPTICS",
+      icon: "❖",
+    },
+    {
+      id: "abyss_clear",
+      title: "ABYSS DESCENDER",
+      desc: "Complete Sector 04 // Frostfall Abyss.",
+      conditionText: "Navigate vertical ice lifts and chasm winds to clear Sector 04.",
+      rarity: "RARE",
+      category: "CHASM",
+      icon: "▼",
+    },
+    {
+      id: "crown_clear",
+      title: "AURORA ASCENDANT",
+      desc: "Complete Sector 05 // Aurora Crown.",
+      conditionText: "Synchronize sequential prism stations with a ±7° iris and exit Sector 05.",
+      rarity: "EPIC",
+      category: "SUMMIT",
+      icon: "✦",
+    },
+    {
       id: "no_fall_sector",
       title: "GLACIAL PRECISION",
       desc: "Clear any sector with zero checkpoint retries.",
-      conditionText: "Complete Sector 01 or Sector 02 from start to portal without dying.",
+      conditionText: "Complete any sector from start to portal without checkpoint retries.",
       rarity: "EPIC",
       category: "MASTERY",
       icon: "◎",
@@ -544,7 +571,7 @@
       id: "speed_runner",
       title: "SUB-ZERO SPRINT",
       desc: "Clear any sector within its target speedrun time.",
-      conditionText: "Finish Sector 01 ≤ 45s, 02 ≤ 70s, 03 ≤ 78s, 04 ≤ 90s, or 05 ≤ 96s.",
+      conditionText: "Finish Sector 01 ≤ 45s, 02 ≤ 70s, 03 ≤ 82s, 04 ≤ 94s, or 05 ≤ 98s.",
       rarity: "EPIC",
       category: "VELOCITY",
       icon: "⚡",
@@ -561,7 +588,7 @@
     {
       id: "dual_expedition",
       title: "AURORA MASTER",
-      desc: "Complete both foundational sectors (01 & 02) to unlock the Aurora Prism Core reward.",
+      desc: "Complete Sectors 01 & 02 to unlock the Aurora Prism Core reward.",
       conditionText: "Clear Sector 01 (Frozen Ridge) and Sector 02 (Alpine Icefield).",
       rarity: "LEGENDARY",
       category: "CROWN",
@@ -569,11 +596,11 @@
     },
     {
       id: "crown_conqueror",
-      title: "CROWN SOVEREIGN",
-      desc: "Complete all 5 glacial sectors to conquer the Aurora Crown summit.",
-      conditionText: "Clear Sectors 01 through 05 including Multi-Aperture Sync at Aurora Crown.",
+      title: "FIVE HORIZON CONQUEROR",
+      desc: "Complete all five glacial sectors to claim the Five Horizon Crown.",
+      conditionText: "Verify completion across Sectors 01, 02, 03, 04, and 05.",
       rarity: "LEGENDARY",
-      category: "SUMMIT",
+      category: "HORIZON",
       icon: "♛",
     },
   ]);
@@ -585,6 +612,15 @@
     conditionText: "Complete Sectors 01 & 02 (preserved across all five sectors).",
     rarity: "LEGENDARY",
     category: "SPECIAL ARTIFACT",
+  });
+
+  const FIVE_HORIZON_META = Object.freeze({
+    id: "five_horizon_crown",
+    title: "FIVE HORIZON CROWN",
+    desc: "Ultimate five-sector mastery reward crowning your explorer's iris with a golden-emerald zenith aura across every glacier sector.",
+    conditionText: "Complete all five glacial sectors (01 Frozen Ridge through 05 Aurora Crown).",
+    rarity: "LEGENDARY",
+    category: "ULTIMATE REWARD",
   });
 
   const VALID_ACHIEVEMENT_IDS = new Set(ACHIEVEMENTS_CATALOG.map((a) => a.id));
@@ -622,6 +658,18 @@
       case "icefield_clear": {
         const cur = c2 ? 1 : 0;
         return { current: cur, target: 1, pct: cur * 100, label: c2 ? "Sector 02 Cleared" : "0 / 1 Sector" };
+      }
+      case "veil_clear": {
+        const cur = unlocked || Boolean(completed[3]) ? 1 : 0;
+        return { current: cur, target: 1, pct: cur * 100, label: cur ? "Sector 03 Cleared" : "0 / 1 Sector 03 Clear" };
+      }
+      case "abyss_clear": {
+        const cur = unlocked || Boolean(completed[4]) ? 1 : 0;
+        return { current: cur, target: 1, pct: cur * 100, label: cur ? "Sector 04 Cleared" : "0 / 1 Sector 04 Clear" };
+      }
+      case "crown_clear": {
+        const cur = unlocked || Boolean(completed[5]) ? 1 : 0;
+        return { current: cur, target: 1, pct: cur * 100, label: cur ? "Sector 05 Cleared" : "0 / 1 Sector 05 Clear" };
       }
       case "no_fall_sector": {
         const cur = unlocked || zeroClears > 0 ? 1 : 0;
@@ -663,7 +711,8 @@
           : Math.round((doneDual / 2) * 100);
         return { current: doneDual, target: 2, pct, label: `${doneDual} / 2 Core Sectors` };
       }
-      case "crown_conqueror": {
+      case "crown_conqueror":
+      case "five_horizon_crown": {
         const pct = unlocked || Boolean(data && data.crownMasterUnlocked)
           ? 100
           : Math.round((completedCount / TOTAL_LEVELS) * 100);
@@ -718,6 +767,23 @@
           </g>
           <polygon points="32,25 38,28.5 38,35.5 32,39 26,35.5 26,28.5" fill="${accentColor}" fill-opacity="0.86"/>`;
         break;
+      case "veil_clear":
+        glyph = `
+          <polygon points="32,14 45,32 32,50 19,32" fill="${glyphColor}" fill-opacity="0.25" stroke="${glyphColor}" stroke-width="1.6"/>
+          <line x1="14" y1="26" x2="32" y2="32" stroke="${accentColor}" stroke-width="1.5"/>
+          <line x1="32" y1="32" x2="50" y2="29" stroke="#8cffda" stroke-width="1.8"/>`;
+        break;
+      case "abyss_clear":
+        glyph = `
+          <path d="M18 17 V45 M46 17 V45" stroke="${glyphColor}" stroke-width="2" stroke-linecap="round"/>
+          <polygon points="32,47 24,25 40,25" fill="${glyphColor}" fill-opacity="0.32" stroke="${accentColor}" stroke-width="1.5" stroke-linejoin="round"/>
+          <line x1="25" y1="20" x2="39" y2="20" stroke="${accentColor}" stroke-width="1.6"/>`;
+        break;
+      case "crown_clear":
+        glyph = `
+          <polygon points="32,14 39,29 32,46 25,29" fill="${accentColor}" fill-opacity="0.88" stroke="${glyphColor}" stroke-width="1.4"/>
+          <circle cx="32" cy="30" r="14" stroke="${glyphColor}" stroke-width="1.4" stroke-dasharray="4 3" fill="none"/>`;
+        break;
       case "no_fall_sector":
         glyph = `
           <circle cx="32" cy="32" r="14" stroke="${glyphColor}" stroke-width="1.6"/>
@@ -750,12 +816,13 @@
           <polygon points="32,16 36.2,26.8 47.6,27.2 38.6,34.4 41.8,45.6 32,39.2 22.2,45.6 25.4,34.4 16.4,27.2 27.8,26.8" fill="${accentColor}" fill-opacity="0.92" stroke="${glyphColor}" stroke-width="1.2" stroke-linejoin="round"/>`;
         break;
       case "crown_conqueror":
+      case "five_horizon_crown":
         glyph = `
-          <path d="M16 42 L19 23 L27 32 L32 18 L37 32 L45 23 L48 42 Z" fill="${glyphColor}" fill-opacity="0.26" stroke="${accentColor}" stroke-width="1.7" stroke-linejoin="round"/>
-          <rect x="16" y="44" width="32" height="3.5" rx="1.5" fill="${glyphColor}"/>
+          <path d="M16 42 L19 23 L27 32 L32 18 L37 32 L45 23 L48 42 Z" fill="${glyphColor}" fill-opacity="0.28" stroke="#ffd166" stroke-width="1.7" stroke-linejoin="round"/>
+          <rect x="16" y="44" width="32" height="3.5" rx="1.5" fill="#ffd166"/>
           <circle cx="32" cy="17" r="2.6" fill="${accentColor}"/>
-          <circle cx="19" cy="22" r="2.1" fill="${glyphColor}"/>
-          <circle cx="45" cy="22" r="2.1" fill="${glyphColor}"/>`;
+          <circle cx="19" cy="22" r="2.1" fill="#8cffda"/>
+          <circle cx="45" cy="22" r="2.1" fill="#8cffda"/>`;
         break;
       case "aurora_prism":
       default:
@@ -792,7 +859,7 @@
   }
 
   /**
-   * Persistent progression, level records, achievements, timestamps, and dual-sector completion reward.
+   * Persistent five-level progression, level records, achievements, timestamps, and expedition rewards.
    * Stored strictly separately from active level state; never bypasses mandatory gameplay objectives.
    */
   class ProgressionManager {
@@ -1038,6 +1105,9 @@
       const newlyUnlocked = [];
       if (lvl === 1) this._unlockAchievement("ridge_clear", newlyUnlocked);
       if (lvl === 2) this._unlockAchievement("icefield_clear", newlyUnlocked);
+      if (lvl === 3) this._unlockAchievement("veil_clear", newlyUnlocked);
+      if (lvl === 4) this._unlockAchievement("abyss_clear", newlyUnlocked);
+      if (lvl === 5) this._unlockAchievement("crown_clear", newlyUnlocked);
       if (retryCount === 0) this._unlockAchievement("no_fall_sector", newlyUnlocked);
       if (cleanTime <= (cfg.speedTargetSec || 70)) {
         this._unlockAchievement("speed_runner", newlyUnlocked);
@@ -4827,7 +4897,7 @@
       }
     }
 
-    render(ctx, cameraX, player, time, interpAlpha = 1, prismReward = false) {
+    render(ctx, cameraX, player, time, interpAlpha = 1, prismReward = false, crownReward = false) {
       const center = this.getCenter(player, interpAlpha);
       const sx = Math.round(center.x - cameraX);
       const sy = Math.round(center.y);
@@ -4842,7 +4912,7 @@
       ctx.globalCompositeOperation = "lighter";
       ctx.translate(sx, sy);
 
-      // Cosmetic Aurora Prism Core reward shimmer earned after completing both sectors
+      // Cosmetic Aurora Prism Core (Sectors 01-02) and Five Horizon Crown (All 5 Sectors) halos
       if (prismReward && !this.misalignedExposeTimer) {
         const prismPulse = 0.2 + 0.12 * Math.sin(time * 4.2);
         ctx.strokeStyle = `rgba(110, 255, 215, ${prismPulse.toFixed(2)})`;
@@ -4853,6 +4923,14 @@
         ctx.strokeStyle = `rgba(155, 180, 255, ${(prismPulse * 0.85).toFixed(2)})`;
         ctx.beginPath();
         ctx.arc(0, 0, outerRadius + 9, -time * 1.1, -time * 1.1 + Math.PI * 0.9);
+        ctx.stroke();
+      }
+      if (crownReward && !this.misalignedExposeTimer) {
+        const crownPulse = 0.22 + 0.1 * Math.sin(time * 5.0);
+        ctx.strokeStyle = `rgba(255, 214, 102, ${crownPulse.toFixed(2)})`;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(0, 0, outerRadius + 11.5, time * 0.95, time * 0.95 + Math.PI * 1.1);
         ctx.stroke();
       }
 
@@ -6930,6 +7008,11 @@
         achRewardStatus: document.getElementById("ach-reward-status"),
         achRewardDesc: document.getElementById("ach-reward-desc"),
         achRewardTime: document.getElementById("ach-reward-time"),
+        achCrownCard: document.getElementById("ach-crown-card"),
+        achCrownSlot: document.getElementById("ach-crown-slot"),
+        achCrownStatus: document.getElementById("ach-crown-status"),
+        achCrownDesc: document.getElementById("ach-crown-desc"),
+        achCrownTime: document.getElementById("ach-crown-time"),
         achRecentWrap: document.getElementById("ach-recent-wrap"),
         achRecentList: document.getElementById("ach-recent-list"),
         achievementsList: document.getElementById("achievements-list"),
@@ -7294,7 +7377,7 @@
         { x: 118, y: 175, line1: "01 // MOVEMENT", line2: "A/D or ARROWS to Move • SPACE to Jump" },
         { x: 585, y: 132, line1: "02 // APERTURE CAPTURE", line2: "Q/E or MOUSE to Align • F or HOLD CLICK to Expose" },
         { x: 1030, y: 145, line1: "03 // DELAYED SHADOW", line2: "Shadow mirrors you 3.0s behind • Stay ahead!" },
-        { x: 1475, y: 108, line1: "04 // EXIT APERTURE", line2: "Capture both silhouettes to unlock portal" },
+        { x: 1475, y: 108, line1: "04 // EXIT APERTURE", line2: "Capture all sector silhouettes to unlock portal" },
       ];
     }
 
@@ -7422,6 +7505,11 @@
       if (this.ui.achRewardCard) {
         this._listen(this.ui.achRewardCard, "click", unlockAnd(() => {
           this.openAwardInspector(AURORA_PRISM_META, this.ui.achRewardCard);
+        }));
+      }
+      if (this.ui.achCrownCard) {
+        this._listen(this.ui.achCrownCard, "click", unlockAnd(() => {
+          this.openAwardInspector(FIVE_HORIZON_META, this.ui.achCrownCard);
         }));
       }
       if (this.ui.achievementToast) {
@@ -7847,19 +7935,39 @@
       }
       if (this.ui.achRewardDesc) {
         this.ui.achRewardDesc.textContent = d.rewardUnlocked
-          ? (d.crownMasterUnlocked
-              ? "Aurora Prism Core + 5-Sector Sovereign Crown unlocked across every glacier sector!"
-              : "Aurora Prism Core active! Your iris emits a prismatic cosmic shimmer on every sector.")
-          : "Complete Sectors 01 & 02 to unlock the Aurora Prism halo; clear all 5 sectors for Crown Sovereign.";
+          ? "Aurora Prism Core active! Your iris emits an aurora cosmic halo across all sectors."
+          : "Complete Sectors 01 & 02 to unlock the cosmetic Aurora Prism halo on your iris.";
       }
       if (this.ui.achRewardTime) {
+        const dualCount = (d.completedLevels[1] ? 1 : 0) + (d.completedLevels[2] ? 1 : 0);
         this.ui.achRewardTime.textContent = d.rewardUnlocked && d.rewardUnlockedAt
           ? `Unlocked ${this._formatAwardDate(d.rewardUnlockedAt)} • Tap to inspect artifact`
+          : `Progress: ${dualCount} / 2 core sectors cleared • Tap to inspect`;
+      }
+
+      if (this.ui.achCrownCard) {
+        this.ui.achCrownCard.classList.toggle("is-unlocked", Boolean(d.crownMasterUnlocked));
+      }
+      if (this.ui.achCrownSlot) {
+        this.ui.achCrownSlot.innerHTML = getAwardSvgMarkup("five_horizon_crown", Boolean(d.crownMasterUnlocked));
+      }
+      if (this.ui.achCrownStatus) {
+        this.ui.achCrownStatus.textContent = d.crownMasterUnlocked ? "UNLOCKED" : "LOCKED";
+        this.ui.achCrownStatus.classList.toggle("badge-emerald", Boolean(d.crownMasterUnlocked));
+      }
+      if (this.ui.achCrownDesc) {
+        this.ui.achCrownDesc.textContent = d.crownMasterUnlocked
+          ? "Five Horizon Crown earned! A golden-emerald zenith halo shines around your iris."
+          : `Verify completion of all ${TOTAL_LEVELS} sectors (01–05) to earn the ultimate zenith aura.`;
+      }
+      if (this.ui.achCrownTime) {
+        this.ui.achCrownTime.textContent = d.crownMasterUnlocked && d.crownMasterUnlockedAt
+          ? `Unlocked ${this._formatAwardDate(d.crownMasterUnlockedAt)} • Tap to inspect reward`
           : `Progress: ${clearedCount} / ${TOTAL_LEVELS} sectors cleared • Tap to inspect`;
       }
 
       if (this.ui.finalRewardBanner) {
-        this.ui.finalRewardBanner.classList.toggle("hidden", !d.rewardUnlocked);
+        this.ui.finalRewardBanner.classList.toggle("hidden", !(d.crownMasterUnlocked || d.rewardUnlocked));
       }
 
       this._renderRecentUnlocks();
@@ -7994,10 +8102,20 @@
 
     openAwardInspector(meta, returnFocusEl = null) {
       if (!meta || !this.ui.awardInspectorOverlay) return;
-      const isSpecial = meta.id === "aurora_prism";
+      const isPrismSpecial = meta.id === "aurora_prism";
+      const isCrownSpecial = meta.id === "five_horizon_crown";
+      const isSpecial = isPrismSpecial || isCrownSpecial;
       const d = this.progression.data;
-      const isUnlocked = isSpecial ? Boolean(d.rewardUnlocked) : Boolean(d.achievements[meta.id]);
-      const earnedTs = isSpecial ? d.rewardUnlockedAt : d.achievements[meta.id];
+      const isUnlocked = isPrismSpecial
+        ? Boolean(d.rewardUnlocked)
+        : isCrownSpecial
+          ? Boolean(d.crownMasterUnlocked)
+          : Boolean(d.achievements[meta.id]);
+      const earnedTs = isPrismSpecial
+        ? d.rewardUnlockedAt
+        : isCrownSpecial
+          ? d.crownMasterUnlockedAt
+          : d.achievements[meta.id];
       const prog = getAchievementProgress(meta.id, d);
       const rarity = meta.rarity || "COMMON";
       const rarityLower = rarity.toLowerCase();
@@ -8797,8 +8915,14 @@
           isSpecialReward: true,
         });
         this.showFeedback("SECTORS 01 & 02 CLEARED // AURORA PRISM CORE UNLOCKED!", 3.2, "checkpoint");
-      } else if (progResult.crownJustUnlocked) {
-        this.showFeedback("ALL 5 SECTORS CONQUERED // CROWN SOVEREIGN MILESTONE UNLOCKED!", 3.6, "checkpoint");
+      }
+      if (progResult.crownJustUnlocked) {
+        awardQueue.push({
+          ...FIVE_HORIZON_META,
+          unlockedAt: this.progression.data.crownMasterUnlockedAt,
+          isSpecialReward: true,
+        });
+        this.showFeedback("ALL 5 SECTORS CONQUERED // FIVE HORIZON CROWN UNLOCKED!", 3.6, "checkpoint");
       }
       this._syncProgressionUI();
       this._queueAchievements(awardQueue);
@@ -8848,7 +8972,7 @@
         if (this.ui.finalNote) {
           this.ui.finalNote.textContent = allFiveCleared
             ? `Grand Expedition Complete! All 5 glacial sectors conquered with ${this.progression.data.totalSilhouettesCaptured} total silhouette captures.`
-            : `Aurora Crown summit conquered (${clearedSectors}/${TOTAL_LEVELS} total sectors cleared). Finish any remaining sector to earn Crown Sovereign!`;
+            : `Aurora Crown summit conquered (${clearedSectors}/${TOTAL_LEVELS} total sectors cleared). Finish any remaining sector to earn the Five Horizon Crown!`;
         }
         if (this.ui.finalRewardBanner) {
           const titleEl = this.ui.finalRewardBanner.querySelector
@@ -8860,8 +8984,8 @@
           const showMilestone = Boolean(this.progression.data.crownMasterUnlocked || this.progression.data.rewardUnlocked);
           this.ui.finalRewardBanner.classList.toggle("hidden", !showMilestone);
           if (this.progression.data.crownMasterUnlocked) {
-            if (titleEl) titleEl.textContent = "5-SECTOR MILESTONE // CROWN SOVEREIGN + AURORA PRISM CORE";
-            if (descEl) descEl.textContent = `All 5 glacial sectors mastered (${this.progression.data.totalSilhouettesCaptured} lifetime captures) — Crown Sovereign permanently recorded!`;
+            if (titleEl) titleEl.textContent = "5-SECTOR MILESTONE // FIVE HORIZON CROWN + AURORA PRISM CORE";
+            if (descEl) descEl.textContent = `All 5 glacial sectors mastered (${this.progression.data.totalSilhouettesCaptured} lifetime captures) — Five Horizon Crown permanently recorded!`;
           } else if (this.progression.data.rewardUnlocked) {
             if (titleEl) titleEl.textContent = "REWARD ACTIVE // AURORA PRISM CORE";
             if (descEl) descEl.textContent = `Summit finale complete (${clearedSectors}/${TOTAL_LEVELS} sectors cleared) — Aurora Prism Core active!`;
@@ -9563,7 +9687,8 @@
           this.player,
           this.ambientTime,
           alpha,
-          this.progression.data.rewardUnlocked
+          this.progression.data.rewardUnlocked,
+          this.progression.data.crownMasterUnlocked
         );
       }
 

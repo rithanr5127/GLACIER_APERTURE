@@ -291,6 +291,10 @@
                 <span class="key-action">Activate light exposure when iris is aligned</span>
               </li>
               <li>
+                <span class="key-group"><kbd>W</kbd>/<kbd>&uarr;</kbd>/<kbd>G</kbd> or <kbd>CLICK PRISM</kbd></span>
+                <span class="key-action">Rotate crystal prism stations (touch: TUNE &diams;)</span>
+              </li>
+              <li>
                 <span class="key-group"><kbd>ESC</kbd> / <kbd>R</kbd> / <kbd>M</kbd></span>
                 <span class="key-action">Pause / Quick Restart / Toggle Audio</span>
               </li>
@@ -368,6 +372,7 @@
                 <span>Jump: <kbd>SPACE</kbd></span>
                 <span>Iris: <kbd>Q</kbd>/<kbd>E</kbd>/<kbd>MOUSE</kbd></span>
                 <span>Light: <kbd>F</kbd>/<kbd>CLICK</kbd></span>
+                <span>Prisms: <kbd>W</kbd>/<kbd>G</kbd>/<kbd>CLICK</kbd></span>
               </div>
 
               <div class="reset-progress-area">
@@ -420,7 +425,7 @@
             </div>
             <div class="result-cell">
               <span class="hud-label">AWARDS</span>
-              <span class="result-value" id="ach-stat-unlocked">0 / 9</span>
+              <span class="result-value" id="ach-stat-unlocked">0 / 12</span>
             </div>
           </div>
 
@@ -443,10 +448,23 @@
                 <span class="reward-title">EXPEDITION REWARD // AURORA PRISM CORE</span>
                 <span class="rarity-pill rarity-legendary">LEGENDARY</span>
               </div>
-              <span class="reward-desc" id="ach-reward-desc">Complete all 5 glacial sectors to unlock the cosmetic Aurora Prism halo on your iris.</span>
+              <span class="reward-desc" id="ach-reward-desc">Complete Sectors 01 &amp; 02 to unlock the cosmetic Aurora Prism halo on your iris.</span>
               <span class="reward-meta-line" id="ach-reward-time">Inspect to view unlock condition</span>
             </div>
             <span class="level-badge" id="ach-reward-status">LOCKED</span>
+          </button>
+
+          <button type="button" class="reward-banner reward-banner-btn reward-banner-crown" id="ach-crown-card" aria-label="Inspect Five Horizon Crown Ultimate Reward">
+            <div class="reward-prism-slot" id="ach-crown-slot" aria-hidden="true"></div>
+            <div class="reward-banner-left">
+              <div class="reward-title-row">
+                <span class="reward-title">ULTIMATE 5-SECTOR REWARD // FIVE HORIZON CROWN</span>
+                <span class="rarity-pill rarity-legendary">LEGENDARY</span>
+              </div>
+              <span class="reward-desc" id="ach-crown-desc">Verify completion of all 5 glacial sectors to earn the golden-emerald zenith aura.</span>
+              <span class="reward-meta-line" id="ach-crown-time">Inspect to view unlock condition</span>
+            </div>
+            <span class="level-badge" id="ach-crown-status">LOCKED</span>
           </button>
 
           <div class="recent-unlocks-wrap hidden" id="ach-recent-wrap">
@@ -676,7 +694,7 @@
           </div>
 
           <div class="reward-banner reward-banner-compact is-unlocked hidden" id="final-reward-banner">
-            <span class="reward-title">5-SECTOR MILESTONE // CROWN SOVEREIGN + AURORA PRISM CORE</span>
+            <span class="reward-title">5-SECTOR MILESTONE // FIVE HORIZON CROWN + AURORA PRISM CORE</span>
             <span class="reward-desc">All 5 glacial sectors mastered — expedition rewards permanently recorded!</span>
           </div>
 
