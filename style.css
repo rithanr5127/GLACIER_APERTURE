@@ -804,6 +804,10 @@ body {
   width: min(100%, 640px);
 }
 
+.xwide-panel {
+  width: min(100%, 760px);
+}
+
 .compact-panel {
   width: min(100%, 390px);
 }
@@ -1012,11 +1016,75 @@ body {
 /* ==================================================
    LEVEL SELECT CARDS
 ================================================== */
+.level-select-summary {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--cyan);
+  padding: 4px 12px;
+  margin-bottom: 12px;
+  border-radius: 999px;
+  background: rgba(7, 17, 31, 0.72);
+  border: 1px solid rgba(54, 217, 245, 0.28);
+}
+
 .level-cards-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 12px;
   text-align: left;
+}
+
+.level-cards-grid.level-cards-grid-5 {
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.level-card.is-completed {
+  border-color: rgba(110, 255, 200, 0.36);
+}
+
+.level-card.level-card-crown {
+  border-color: rgba(110, 255, 200, 0.28);
+}
+
+.level-badge.badge-amber {
+  background: rgba(255, 209, 102, 0.16);
+  color: var(--amber);
+  border-color: rgba(255, 209, 102, 0.45);
+}
+
+.level-badge.badge-emerald {
+  background: rgba(110, 255, 200, 0.16);
+  color: var(--emerald);
+  border-color: rgba(110, 255, 200, 0.48);
+}
+
+.sector-times-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+.sector-time-chip {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(7, 17, 31, 0.74);
+  border: 1px solid rgba(142, 223, 255, 0.18);
+  color: var(--text-muted);
+}
+
+.sector-time-chip.is-cleared {
+  color: var(--emerald);
+  border-color: rgba(110, 255, 200, 0.42);
+  background: rgba(12, 42, 54, 0.84);
 }
 
 .level-card {

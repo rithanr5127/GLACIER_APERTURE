@@ -132,7 +132,7 @@
           </p>
 
           <div class="menu-progress-pill" id="menu-progress-pill">
-            <span id="menu-prog-sectors">SECTORS: 0/2</span>
+            <span id="menu-prog-sectors">SECTORS: 0/5</span>
             <span aria-hidden="true">&bull;</span>
             <span id="menu-prog-captures">CAPTURES: 0</span>
             <span aria-hidden="true">&bull;</span>
@@ -169,40 +169,91 @@
 
       <!-- Level Select Screen -->
       <section id="level-select-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="level-select-title" aria-hidden="true">
-        <div class="panel wide-panel">
+        <div class="panel xwide-panel">
           <p class="eyebrow">SECTOR NAVIGATION</p>
           <h2 id="level-select-title" class="panel-title">LEVEL SELECT</h2>
-          <p class="panel-desc">Choose a glacial sector to deploy into.</p>
+          <p class="panel-desc">Choose any of the five glacial sectors to deploy into.</p>
+          <div class="level-select-summary" id="level-select-summary">0 / 5 SECTORS CLEARED</div>
 
-          <div class="level-cards-grid">
+          <div class="level-cards-grid level-cards-grid-5" id="level-cards-grid">
             <button type="button" id="btn-level-1" class="level-card">
               <div class="level-card-top">
-                <span class="level-tag">SECTOR 01</span>
-                <span class="level-badge">TUTORIAL</span>
+                <span class="level-tag">SECTOR 01 &bull; LEVEL 1</span>
+                <span class="level-badge">TUTORIAL &bull; STANDARD</span>
               </div>
               <h3 class="level-card-name">FROZEN RIDGE</h3>
               <p class="level-card-copy">Learn movement, iris alignment, and delayed shadow evasion on stable ledges.</p>
               <div class="level-card-meta">
+                <span>Mechanic: Iris Calibration</span>
                 <span>2 Silhouettes</span>
                 <span>6.5s Light</span>
-                <span>Cornices Off</span>
+                <span>&plusmn;14&deg;</span>
               </div>
               <div class="level-card-record" id="lvl1-record">UNCOMPLETED &bull; BEST --:--.-</div>
             </button>
 
             <button type="button" id="btn-level-2" class="level-card level-card-hard">
               <div class="level-card-top">
-                <span class="level-tag">SECTOR 02</span>
-                <span class="level-badge badge-cyan">CHALLENGE</span>
+                <span class="level-tag">SECTOR 02 &bull; LEVEL 2</span>
+                <span class="level-badge badge-cyan">CHALLENGE &bull; HARD</span>
               </div>
               <h3 class="level-card-name">ALPINE ICEFIELD</h3>
               <p class="level-card-copy">Cross narrow ice bridges, survive moving cornices, and lock the &plusmn;9&deg; dual-ring iris.</p>
               <div class="level-card-meta">
+                <span>Mechanic: Moving Cornices</span>
                 <span>3 Silhouettes</span>
                 <span>4.8s Light</span>
-                <span>Cornices Active</span>
+                <span>&plusmn;9&deg;</span>
               </div>
               <div class="level-card-record" id="lvl2-record">UNCOMPLETED &bull; BEST --:--.-</div>
+            </button>
+
+            <button type="button" id="btn-level-3" class="level-card level-card-hard">
+              <div class="level-card-top">
+                <span class="level-tag">SECTOR 03 &bull; LEVEL 3</span>
+                <span class="level-badge badge-cyan">EXPERT &bull; VERY HARD</span>
+              </div>
+              <h3 class="level-card-name">CRYSTAL VEIL</h3>
+              <p class="level-card-copy">Thread luminous prism arches across unstable cornice gaps with a &plusmn;8&deg; iris.</p>
+              <div class="level-card-meta">
+                <span>Mechanic: Crystal Refractions</span>
+                <span>3 Silhouettes</span>
+                <span>4.9s Light</span>
+                <span>&plusmn;8&deg;</span>
+              </div>
+              <div class="level-card-record" id="lvl3-record">UNCOMPLETED &bull; BEST --:--.-</div>
+            </button>
+
+            <button type="button" id="btn-level-4" class="level-card level-card-hard">
+              <div class="level-card-top">
+                <span class="level-tag">SECTOR 04 &bull; LEVEL 4</span>
+                <span class="level-badge badge-amber">EXTREME &bull; SEVERE</span>
+              </div>
+              <h3 class="level-card-name">FROSTFALL ABYSS</h3>
+              <p class="level-card-copy">Capture 4 deep-crevasse silhouettes amid dense overhead icefalls and crumbling bridges.</p>
+              <div class="level-card-meta">
+                <span>Mechanic: Abyssal Icefalls</span>
+                <span>4 Silhouettes</span>
+                <span>5.2s Light</span>
+                <span>&plusmn;8&deg;</span>
+              </div>
+              <div class="level-card-record" id="lvl4-record">UNCOMPLETED &bull; BEST --:--.-</div>
+            </button>
+
+            <button type="button" id="btn-level-5" class="level-card level-card-crown">
+              <div class="level-card-top">
+                <span class="level-tag">SECTOR 05 &bull; LEVEL 5</span>
+                <span class="level-badge badge-emerald">FINALE &bull; MASTER</span>
+              </div>
+              <h3 class="level-card-name">AURORA CROWN</h3>
+              <p class="level-card-copy">Ascend the luminous polar zenith with a razor &plusmn;7&deg; iris and relentless hazards.</p>
+              <div class="level-card-meta">
+                <span>Mechanic: Summit Mastery</span>
+                <span>4 Silhouettes</span>
+                <span>5.4s Light</span>
+                <span>&plusmn;7&deg;</span>
+              </div>
+              <div class="level-card-record" id="lvl5-record">UNCOMPLETED &bull; BEST --:--.-</div>
             </button>
           </div>
 
@@ -353,7 +404,7 @@
           <div class="results-grid results-grid-5" id="achievements-stats-grid">
             <div class="result-cell">
               <span class="hud-label">SECTORS</span>
-              <span class="result-value" id="ach-stat-sectors">0 / 2</span>
+              <span class="result-value" id="ach-stat-sectors">0 / 5</span>
             </div>
             <div class="result-cell">
               <span class="hud-label">SILHOUETTES</span>
@@ -383,6 +434,8 @@
             </div>
           </div>
 
+          <div class="sector-times-strip" id="ach-sector-times" aria-label="Sector Best Completion Times"></div>
+
           <button type="button" class="reward-banner reward-banner-btn" id="ach-reward-card" aria-label="Inspect Aurora Prism Core Special Reward">
             <div class="reward-prism-slot" id="ach-reward-prism-slot" aria-hidden="true"></div>
             <div class="reward-banner-left">
@@ -390,7 +443,7 @@
                 <span class="reward-title">EXPEDITION REWARD // AURORA PRISM CORE</span>
                 <span class="rarity-pill rarity-legendary">LEGENDARY</span>
               </div>
-              <span class="reward-desc" id="ach-reward-desc">Complete both Sector 01 &amp; Sector 02 to unlock the cosmetic Aurora Prism halo on your iris.</span>
+              <span class="reward-desc" id="ach-reward-desc">Complete all 5 glacial sectors to unlock the cosmetic Aurora Prism halo on your iris.</span>
               <span class="reward-meta-line" id="ach-reward-time">Inspect to view unlock condition</span>
             </div>
             <span class="level-badge" id="ach-reward-status">LOCKED</span>
@@ -609,12 +662,12 @@
 
           <div class="results-grid">
             <div class="result-cell">
-              <span class="hud-label">LEVEL 2 TIME</span>
+              <span class="hud-label" id="final-time-label">LEVEL 5 TIME</span>
               <span class="result-value" id="final-time">00:00.0</span>
             </div>
             <div class="result-cell">
               <span class="hud-label">SILHOUETTES</span>
-              <span class="result-value" id="final-silhouettes">3 / 3</span>
+              <span class="result-value" id="final-silhouettes">4 / 4</span>
             </div>
             <div class="result-cell">
               <span class="hud-label">EXPOSURE LEFT</span>
@@ -629,7 +682,7 @@
 
           <div class="button-row">
             <button type="button" id="btn-final-replay-all" class="btn btn-primary">Restart Expedition</button>
-            <button type="button" id="btn-final-replay-l2" class="btn btn-secondary">Replay Level 2</button>
+            <button type="button" id="btn-final-replay-l2" class="btn btn-secondary">Replay Finale (Level 5)</button>
             <button type="button" id="btn-final-menu" class="btn btn-ghost">Main Menu</button>
           </div>
         </div>

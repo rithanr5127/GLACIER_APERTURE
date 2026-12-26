@@ -44,14 +44,27 @@
   /**
    * Per-level tuning configurations preserving Level 1 tutorial pacing and escalating Level 2.
    */
+  /**
+   * Ordered sector identifiers and master level specifications (Levels 1-5).
+   */
+  const LEVEL_IDS = Object.freeze([1, 2, 3, 4, 5]);
+  const TOTAL_LEVELS = LEVEL_IDS.length;
+
   const LEVEL_CONFIGS = Object.freeze({
     1: {
       id: 1,
-      hudLabel: "LEVEL 1 // TUTORIAL",
+      sectorTag: "SECTOR 01",
+      badge: "TUTORIAL",
+      difficulty: "Standard",
+      mainMechanic: "Iris Calibration",
+      hudLabel: "LEVEL 1 // FROZEN RIDGE",
       introEyebrow: "SECTOR 01 // INTRODUCTION",
       introTitle: "FROZEN RIDGE",
+      cardDesc: "Learn movement, iris alignment, and delayed shadow evasion on stable ledges.",
       introDesc:
         "Master movement, aperture alignment, and light exposure while outrunning your 3-second shadow.",
+      introTip:
+        "TIP: Align the cyan iris inside the yellow skylight arc before pressing F or holding Light to conserve exposure.",
       introCornices: "INACTIVE",
       theme: "ridge",
       worldWidth: 1600,
@@ -61,15 +74,28 @@
       alignToleranceDeg: 14,
       shutterTier: 1,
       captureDuration: 1.15,
+      speedTargetSec: 45,
+      snowDensity: 1.0,
+      ambienceFreq: 370,
+      ambienceDrone: 0.085,
+      hasHazards: false,
+      hazardTip: "Outrun your 3s shadow.",
       bannerText: "LEVEL 1 // FROZEN RIDGE",
     },
     2: {
       id: 2,
-      hudLabel: "LEVEL 2 // ICEFIELD",
-      introEyebrow: "SECTOR 02 // INTRODUCTION",
+      sectorTag: "SECTOR 02",
+      badge: "CHALLENGE",
+      difficulty: "Hard",
+      mainMechanic: "Moving Cornices",
+      hudLabel: "LEVEL 2 // ALPINE ICEFIELD",
+      introEyebrow: "SECTOR 02 // CHALLENGE",
       introTitle: "ALPINE ICEFIELD",
+      cardDesc: "Cross narrow ice bridges, survive moving cornices, and lock the ±9° dual-ring iris.",
       introDesc:
         "Navigate narrow ice bridges, evade collapsing snow cornices, and lock the ±9° dual-ring iris with limited exposure.",
+      introTip:
+        "TIP: Watch for cracking snow ledges and overhead warning fissures while locking the tighter ±9° iris.",
       introCornices: "ACTIVE",
       theme: "icefield",
       worldWidth: 2400,
@@ -79,7 +105,254 @@
       alignToleranceDeg: 9,
       shutterTier: 2,
       captureDuration: 1.1,
+      speedTargetSec: 70,
+      snowDensity: 1.45,
+      ambienceFreq: 310,
+      ambienceDrone: 0.11,
+      hasHazards: true,
+      hazardTip: "Watch collapsing cornices & your 3s shadow.",
       bannerText: "LEVEL 2 // ALPINE ICEFIELD",
+    },
+    3: {
+      id: 3,
+      sectorTag: "SECTOR 03",
+      badge: "EXPERT",
+      difficulty: "Very Hard",
+      mainMechanic: "Crystal Refractions",
+      hudLabel: "LEVEL 3 // CRYSTAL VEIL",
+      introEyebrow: "SECTOR 03 // REFRACTION VEIL",
+      introTitle: "CRYSTAL VEIL",
+      cardDesc: "Thread luminous prism arches across unstable cornice gaps with a ±8° iris.",
+      introDesc:
+        "Traverse high crystal spires, maintain optical lock on drifting ledges, and balance precision focus over treacherous drops.",
+      introTip:
+        "TIP: Timed cornice spans drift laterally—stay steady during beam focus and never linger after landing.",
+      introCornices: "ACTIVE",
+      theme: "veil",
+      worldWidth: 2600,
+      spawnX: 44,
+      spawnY: 264,
+      exposureMax: 4.9,
+      alignToleranceDeg: 8,
+      shutterTier: 2,
+      captureDuration: 1.05,
+      speedTargetSec: 78,
+      snowDensity: 1.35,
+      ambienceFreq: 340,
+      ambienceDrone: 0.105,
+      hasHazards: true,
+      hazardTip: "Hold crisp iris lock & avoid shearing ice.",
+      bannerText: "LEVEL 3 // CRYSTAL VEIL",
+      layout: {
+        platforms: [
+          { x: 0, y: 288, width: 180, height: 72, variant: "ice" },
+          { x: 228, y: 256, width: 110, height: 18, variant: "bridge" },
+          { x: 384, y: 226, width: 200, height: 134, variant: "ice" },
+          { x: 774, y: 236, width: 185, height: 124, variant: "ice" },
+          { x: 1005, y: 206, width: 94, height: 18, variant: "bridge" },
+          { x: 1145, y: 234, width: 210, height: 126, variant: "ice" },
+          { x: 1547, y: 194, width: 110, height: 20, variant: "bridge" },
+          { x: 1705, y: 222, width: 235, height: 138, variant: "ice" },
+          { x: 1990, y: 196, width: 100, height: 18, variant: "bridge" },
+          { x: 2138, y: 176, width: 462, height: 184, variant: "ice" },
+        ],
+        cornices: [
+          { x: 270, y: 92, width: 44, height: 13, active: true, kind: "overhead", moveRange: 28, moveSpeed: 1.35, phaseOffset: 0.3, cycleDuration: 2.2, warningDuration: 1.15, reformDuration: 1.5 },
+          { x: 634, y: 212, width: 72, height: 16, active: true, kind: "platform", moveRange: 20, moveSpeed: 1.25, phaseOffset: 0.1, cycleDuration: 0, warningDuration: 1.0, reformDuration: 1.8 },
+          { x: 850, y: 86, width: 46, height: 14, active: true, kind: "overhead", moveRange: 34, moveSpeed: 1.5, phaseOffset: 1.0, cycleDuration: 2.0, warningDuration: 1.05, reformDuration: 1.45 },
+          { x: 1407, y: 214, width: 70, height: 16, active: true, kind: "platform", moveRange: 22, moveSpeed: 1.4, phaseOffset: 1.5, cycleDuration: 0, warningDuration: 0.95, reformDuration: 1.8 },
+          { x: 1760, y: 82, width: 50, height: 14, active: true, kind: "overhead", moveRange: 40, moveSpeed: 1.7, phaseOffset: 0.6, cycleDuration: 1.75, warningDuration: 0.95, reformDuration: 1.35 },
+          { x: 2025, y: 74, width: 42, height: 13, active: true, kind: "overhead", moveRange: 26, moveSpeed: 1.8, phaseOffset: 1.9, cycleDuration: 1.65, warningDuration: 0.9, reformDuration: 1.3 },
+        ],
+        beacons: [
+          { x: 138, y: 288, scale: 0.95 },
+          { x: 420, y: 226, scale: 1.0 },
+          { x: 830, y: 236, scale: 0.92 },
+          { x: 1190, y: 234, scale: 1.05 },
+          { x: 1602, y: 194, scale: 0.88 },
+          { x: 1898, y: 222, scale: 1.0 },
+          { x: 2260, y: 176, scale: 1.2 },
+        ],
+        silhouettes: [
+          { id: 1, x: 480, y: 226, lightAngleDeg: -48 },
+          { id: 2, x: 1235, y: 234, lightAngleDeg: -128 },
+          { id: 3, x: 1790, y: 222, lightAngleDeg: -68 },
+        ],
+        checkpoints: [
+          { id: 1, x: 536, y: 226, label: "PRISM OVERLOOK" },
+          { id: 2, x: 1298, y: 234, label: "VEIL ARCH" },
+          { id: 3, x: 1860, y: 222, label: "REFRACTION GATE" },
+        ],
+        exitPortal: { x: 2440, y: 176 },
+        tutorialSigns: [
+          { x: 112, y: 175, line1: "SECTOR 03 // CRYSTAL VEIL", line2: "Precision ±8° iris • Mind shifting refraction spires" },
+          { x: 1245, y: 124, line1: "DRIFTING CORNICE AHEAD", line2: "Time each leap as crumbling ledges stabilize" },
+        ],
+      },
+    },
+    4: {
+      id: 4,
+      sectorTag: "SECTOR 04",
+      badge: "EXTREME",
+      difficulty: "Severe",
+      mainMechanic: "Abyssal Icefalls",
+      hudLabel: "LEVEL 4 // FROSTFALL ABYSS",
+      introEyebrow: "SECTOR 04 // DEEP CHASM",
+      introTitle: "FROSTFALL ABYSS",
+      cardDesc: "Capture 4 deep-crevasse silhouettes amid dense overhead icefalls and crumbling bridges.",
+      introDesc:
+        "Descend into deep frostfall trenches where four crystallized silhouettes and cascading cornices demand relentless momentum.",
+      introTip:
+        "TIP: Four silhouettes require strict light economy—pre-align the iris before touching exposure.",
+      introCornices: "SEVERE",
+      theme: "abyss",
+      worldWidth: 2800,
+      spawnX: 40,
+      spawnY: 264,
+      exposureMax: 5.2,
+      alignToleranceDeg: 8,
+      shutterTier: 2,
+      captureDuration: 1.05,
+      speedTargetSec: 90,
+      snowDensity: 1.55,
+      ambienceFreq: 285,
+      ambienceDrone: 0.118,
+      hasHazards: true,
+      hazardTip: "Conserve light across 4 prisms & dodge icefalls.",
+      bannerText: "LEVEL 4 // FROSTFALL ABYSS",
+      layout: {
+        platforms: [
+          { x: 0, y: 288, width: 170, height: 72, variant: "ice" },
+          { x: 216, y: 258, width: 96, height: 18, variant: "bridge" },
+          { x: 360, y: 232, width: 195, height: 128, variant: "ice" },
+          { x: 745, y: 238, width: 185, height: 122, variant: "ice" },
+          { x: 976, y: 208, width: 165, height: 152, variant: "ice" },
+          { x: 1331, y: 224, width: 195, height: 136, variant: "ice" },
+          { x: 1574, y: 196, width: 100, height: 18, variant: "bridge" },
+          { x: 1862, y: 212, width: 220, height: 148, variant: "ice" },
+          { x: 2130, y: 188, width: 96, height: 18, variant: "bridge" },
+          { x: 2274, y: 172, width: 526, height: 188, variant: "ice" },
+        ],
+        cornices: [
+          { x: 250, y: 94, width: 42, height: 13, active: true, kind: "overhead", moveRange: 28, moveSpeed: 1.45, phaseOffset: 0.2, cycleDuration: 2.0, warningDuration: 1.1, reformDuration: 1.45 },
+          { x: 430, y: 82, width: 48, height: 14, active: true, kind: "overhead", moveRange: 36, moveSpeed: 1.6, phaseOffset: 1.1, cycleDuration: 1.85, warningDuration: 1.0, reformDuration: 1.4 },
+          { x: 603, y: 216, width: 72, height: 16, active: true, kind: "platform", moveRange: 22, moveSpeed: 1.35, phaseOffset: 0.0, cycleDuration: 0, warningDuration: 0.95, reformDuration: 1.8 },
+          { x: 825, y: 88, width: 48, height: 14, active: true, kind: "overhead", moveRange: 38, moveSpeed: 1.7, phaseOffset: 0.8, cycleDuration: 1.75, warningDuration: 0.95, reformDuration: 1.35 },
+          { x: 1189, y: 196, width: 70, height: 16, active: true, kind: "platform", moveRange: 22, moveSpeed: 1.45, phaseOffset: 1.3, cycleDuration: 0, warningDuration: 0.9, reformDuration: 1.8 },
+          { x: 1388, y: 84, width: 50, height: 14, active: true, kind: "overhead", moveRange: 40, moveSpeed: 1.8, phaseOffset: 2.1, cycleDuration: 1.65, warningDuration: 0.9, reformDuration: 1.3 },
+          { x: 1722, y: 186, width: 70, height: 16, active: true, kind: "platform", moveRange: 22, moveSpeed: 1.5, phaseOffset: 0.6, cycleDuration: 0, warningDuration: 0.88, reformDuration: 1.75 },
+          { x: 1925, y: 78, width: 52, height: 14, active: true, kind: "overhead", moveRange: 42, moveSpeed: 1.9, phaseOffset: 0.4, cycleDuration: 1.55, warningDuration: 0.88, reformDuration: 1.25 },
+          { x: 2158, y: 70, width: 42, height: 13, active: true, kind: "overhead", moveRange: 26, moveSpeed: 1.95, phaseOffset: 1.7, cycleDuration: 1.5, warningDuration: 0.85, reformDuration: 1.25 },
+        ],
+        beacons: [
+          { x: 120, y: 288, scale: 0.95 },
+          { x: 390, y: 232, scale: 0.95 },
+          { x: 800, y: 238, scale: 0.95 },
+          { x: 1015, y: 208, scale: 1.0 },
+          { x: 1365, y: 224, scale: 1.0 },
+          { x: 1624, y: 196, scale: 0.85 },
+          { x: 1900, y: 212, scale: 1.05 },
+          { x: 2420, y: 172, scale: 1.2 },
+        ],
+        silhouettes: [
+          { id: 1, x: 455, y: 232, lightAngleDeg: -38 },
+          { id: 2, x: 1055, y: 208, lightAngleDeg: -135 },
+          { id: 3, x: 1410, y: 224, lightAngleDeg: -75 },
+          { id: 4, x: 1955, y: 212, lightAngleDeg: -112 },
+        ],
+        checkpoints: [
+          { id: 1, x: 880, y: 238, label: "CHASM SPAN" },
+          { id: 2, x: 1475, y: 224, label: "ABYSS LEDGE" },
+          { id: 3, x: 2025, y: 212, label: "FROSTFALL RIM" },
+        ],
+        exitPortal: { x: 2630, y: 172 },
+        tutorialSigns: [
+          { x: 106, y: 175, line1: "SECTOR 04 // FROSTFALL ABYSS", line2: "4 silhouettes ahead • Keep steady air control" },
+          { x: 1920, y: 118, line1: "FINAL CHASM APPROACH", line2: "Capture all 4 silhouettes to unlock portal" },
+        ],
+      },
+    },
+    5: {
+      id: 5,
+      sectorTag: "SECTOR 05",
+      badge: "FINALE",
+      difficulty: "Master",
+      mainMechanic: "Summit Mastery (±7°)",
+      hudLabel: "LEVEL 5 // AURORA CROWN",
+      introEyebrow: "SECTOR 05 // FINAL SUMMIT",
+      introTitle: "AURORA CROWN",
+      cardDesc: "Ascend the luminous polar zenith with a razor ±7° iris and relentless hazards.",
+      introDesc:
+        "Reach the Aurora Crown summit: master the ±7° ultra-precision shutter over collapsing ice spans and stabilize the expedition.",
+      introTip:
+        "TIP: Center your ±7° alignment for peak sharpness bonus to capture all 4 summit silhouettes smoothly.",
+      introCornices: "MAXIMUM",
+      theme: "crown",
+      worldWidth: 3000,
+      spawnX: 40,
+      spawnY: 264,
+      exposureMax: 5.4,
+      alignToleranceDeg: 7,
+      shutterTier: 2,
+      captureDuration: 1.05,
+      speedTargetSec: 96,
+      snowDensity: 1.65,
+      ambienceFreq: 265,
+      ambienceDrone: 0.125,
+      hasHazards: true,
+      hazardTip: "Lock ±7° peak sharpness & summit before your shadow!",
+      bannerText: "LEVEL 5 // AURORA CROWN",
+      layout: {
+        platforms: [
+          { x: 0, y: 288, width: 175, height: 72, variant: "ice" },
+          { x: 221, y: 256, width: 92, height: 18, variant: "bridge" },
+          { x: 359, y: 226, width: 195, height: 134, variant: "ice" },
+          { x: 742, y: 228, width: 195, height: 132, variant: "ice" },
+          { x: 983, y: 198, width: 180, height: 162, variant: "ice" },
+          { x: 1351, y: 214, width: 210, height: 146, variant: "ice" },
+          { x: 1609, y: 188, width: 96, height: 18, variant: "bridge" },
+          { x: 1893, y: 202, width: 230, height: 158, variant: "ice" },
+          { x: 2171, y: 178, width: 110, height: 18, variant: "bridge" },
+          { x: 2329, y: 164, width: 671, height: 196, variant: "ice" },
+        ],
+        cornices: [
+          { x: 250, y: 92, width: 42, height: 13, active: true, kind: "overhead", moveRange: 28, moveSpeed: 1.55, phaseOffset: 0.2, cycleDuration: 1.9, warningDuration: 1.05, reformDuration: 1.4 },
+          { x: 428, y: 80, width: 48, height: 14, active: true, kind: "overhead", moveRange: 38, moveSpeed: 1.7, phaseOffset: 1.2, cycleDuration: 1.75, warningDuration: 0.95, reformDuration: 1.35 },
+          { x: 602, y: 208, width: 70, height: 16, active: true, kind: "platform", moveRange: 22, moveSpeed: 1.45, phaseOffset: 0.1, cycleDuration: 0, warningDuration: 0.9, reformDuration: 1.75 },
+          { x: 820, y: 82, width: 48, height: 14, active: true, kind: "overhead", moveRange: 38, moveSpeed: 1.8, phaseOffset: 0.7, cycleDuration: 1.65, warningDuration: 0.9, reformDuration: 1.3 },
+          { x: 1211, y: 188, width: 68, height: 16, active: true, kind: "platform", moveRange: 22, moveSpeed: 1.55, phaseOffset: 1.4, cycleDuration: 0, warningDuration: 0.88, reformDuration: 1.75 },
+          { x: 1410, y: 78, width: 50, height: 14, active: true, kind: "overhead", moveRange: 42, moveSpeed: 1.85, phaseOffset: 2.0, cycleDuration: 1.55, warningDuration: 0.88, reformDuration: 1.25 },
+          { x: 1753, y: 178, width: 68, height: 16, active: true, kind: "platform", moveRange: 22, moveSpeed: 1.6, phaseOffset: 0.5, cycleDuration: 0, warningDuration: 0.85, reformDuration: 1.7 },
+          { x: 1965, y: 74, width: 52, height: 14, active: true, kind: "overhead", moveRange: 44, moveSpeed: 1.95, phaseOffset: 0.3, cycleDuration: 1.48, warningDuration: 0.85, reformDuration: 1.22 },
+          { x: 2205, y: 68, width: 44, height: 13, active: true, kind: "overhead", moveRange: 28, moveSpeed: 2.0, phaseOffset: 1.6, cycleDuration: 1.42, warningDuration: 0.85, reformDuration: 1.2 },
+        ],
+        beacons: [
+          { x: 124, y: 288, scale: 1.0 },
+          { x: 392, y: 226, scale: 1.0 },
+          { x: 780, y: 228, scale: 0.95 },
+          { x: 1020, y: 198, scale: 1.05 },
+          { x: 1385, y: 214, scale: 1.05 },
+          { x: 1656, y: 188, scale: 0.9 },
+          { x: 1935, y: 202, scale: 1.1 },
+          { x: 2490, y: 164, scale: 1.25 },
+        ],
+        silhouettes: [
+          { id: 1, x: 455, y: 226, lightAngleDeg: -50 },
+          { id: 2, x: 1070, y: 198, lightAngleDeg: -132 },
+          { id: 3, x: 1440, y: 214, lightAngleDeg: -64 },
+          { id: 4, x: 1995, y: 202, lightAngleDeg: -118 },
+        ],
+        checkpoints: [
+          { id: 1, x: 880, y: 228, label: "CROWN ASCENT" },
+          { id: 2, x: 1505, y: 214, label: "POLAR SPIRE" },
+          { id: 3, x: 2065, y: 202, label: "ZENITH ANCHOR" },
+        ],
+        exitPortal: { x: 2800, y: 164 },
+        tutorialSigns: [
+          { x: 112, y: 175, line1: "SECTOR 05 // AURORA CROWN", line2: "Summit trial (±7° iris) • Outrun every hazard" },
+          { x: 2560, y: 98, line1: "AURORA CROWN PORTAL", line2: "Enter after capturing all 4 summit silhouettes" },
+        ],
+      },
     },
   });
 
@@ -149,8 +422,8 @@
     {
       id: "speed_runner",
       title: "SUB-ZERO SPRINT",
-      desc: "Clear Sector 01 under 45.0s or Sector 02 under 70.0s.",
-      conditionText: "Finish Sector 01 in ≤ 45.0s or Sector 02 in ≤ 70.0s.",
+      desc: "Clear any sector within its target speedrun time.",
+      conditionText: "Finish Sector 01 ≤ 45s, 02 ≤ 70s, 03 ≤ 78s, 04 ≤ 90s, or 05 ≤ 96s.",
       rarity: "EPIC",
       category: "VELOCITY",
       icon: "⚡",
@@ -167,8 +440,8 @@
     {
       id: "dual_expedition",
       title: "AURORA MASTER",
-      desc: "Complete both sectors to unlock the Aurora Prism Core reward.",
-      conditionText: "Clear both Sector 01 (Frozen Ridge) and Sector 02 (Alpine Icefield).",
+      desc: "Complete all 5 glacial sectors to unlock the Aurora Prism Core reward.",
+      conditionText: "Clear Sectors 01 through 05 (or preserve an existing legacy unlock).",
       rarity: "LEGENDARY",
       category: "CROWN",
       icon: "★",
@@ -178,8 +451,8 @@
   const AURORA_PRISM_META = Object.freeze({
     id: "aurora_prism",
     title: "AURORA PRISM CORE",
-    desc: "Dual-sector prismatic artifact that infuses your explorer's iris with an aurora cosmic halo across all expeditions.",
-    conditionText: "Complete both Sector 01 (Frozen Ridge) and Sector 02 (Alpine Icefield).",
+    desc: "Legendary expedition artifact that infuses your explorer's iris with an aurora cosmic halo across all sectors.",
+    conditionText: "Complete all five sectors (or retain legacy dual-sector completion).",
     rarity: "LEGENDARY",
     category: "SPECIAL ARTIFACT",
   });
@@ -192,10 +465,14 @@
   function getAchievementProgress(achId, data) {
     const unlocked = Boolean(data && data.achievements && data.achievements[achId]);
     const captures = data ? data.totalSilhouettesCaptured || 0 : 0;
-    const c1 = Boolean(data && data.completedLevels && data.completedLevels[1]);
-    const c2 = Boolean(data && data.completedLevels && data.completedLevels[2]);
-    const best1 = data && data.bestTimes ? data.bestTimes[1] : null;
-    const best2 = data && data.bestTimes ? data.bestTimes[2] : null;
+    const completed = (data && data.completedLevels) || {};
+    const c1 = Boolean(completed[1]);
+    const c2 = Boolean(completed[2]);
+    let completedCount = 0;
+    for (const id of LEVEL_IDS) {
+      if (completed[id]) completedCount++;
+    }
+    const bestTimes = (data && data.bestTimes) || {};
     const bestExp = data && typeof data.bestExposureRemaining === "number" ? data.bestExposureRemaining : null;
     const zeroClears = data ? data.zeroRetryClears || 0 : 0;
 
@@ -226,15 +503,20 @@
         };
       }
       case "speed_runner": {
-        const r1 = typeof best1 === "number" ? Math.min(1, 45 / Math.max(1, best1)) : 0;
-        const r2 = typeof best2 === "number" ? Math.min(1, 70 / Math.max(1, best2)) : 0;
-        const pct = unlocked ? 100 : Math.round(Math.max(r1, r2) * 90);
+        let bestRatio = 0;
         let label = "Target: ≤ 45.0s S1 / ≤ 70.0s S2";
-        if (typeof best1 === "number" && (typeof best2 !== "number" || r1 >= r2)) {
-          label = `Best S1: ${best1.toFixed(1)}s (Goal ≤ 45.0s)`;
-        } else if (typeof best2 === "number") {
-          label = `Best S2: ${best2.toFixed(1)}s (Goal ≤ 70.0s)`;
+        for (const id of LEVEL_IDS) {
+          const bt = bestTimes[id];
+          const goal = (LEVEL_CONFIGS[id] && LEVEL_CONFIGS[id].speedTargetSec) || 70;
+          if (typeof bt === "number") {
+            const r = Math.min(1, goal / Math.max(1, bt));
+            if (r >= bestRatio) {
+              bestRatio = r;
+              label = `Best S${id}: ${bt.toFixed(1)}s (Goal ≤ ${goal}s)`;
+            }
+          }
         }
+        const pct = unlocked ? 100 : Math.round(bestRatio * 90);
         return { current: unlocked ? 1 : 0, target: 1, pct, label };
       }
       case "light_master": {
@@ -245,8 +527,10 @@
       }
       case "dual_expedition":
       case "aurora_prism": {
-        const count = (c1 ? 1 : 0) + (c2 ? 1 : 0);
-        return { current: count, target: 2, pct: Math.round((count / 2) * 100), label: `${count} / 2 Sectors Cleared` };
+        const pct = unlocked || Boolean(data && data.rewardUnlocked)
+          ? 100
+          : Math.round((completedCount / TOTAL_LEVELS) * 100);
+        return { current: completedCount, target: TOTAL_LEVELS, pct, label: `${completedCount} / ${TOTAL_LEVELS} Sectors Cleared` };
       }
       default:
         return { current: unlocked ? 1 : 0, target: 1, pct: unlocked ? 100 : 0, label: unlocked ? "Complete" : "Locked" };
@@ -375,10 +659,19 @@
     }
 
     _defaultData() {
+      const completedLevels = {};
+      const completionsCount = {};
+      const bestTimes = {};
+      for (const id of LEVEL_IDS) {
+        completedLevels[id] = false;
+        completionsCount[id] = 0;
+        bestTimes[id] = null;
+      }
       return {
-        completedLevels: { 1: false, 2: false },
-        completionsCount: { 1: 0, 2: 0 },
-        bestTimes: { 1: null, 2: null },
+        saveVersion: 2,
+        completedLevels,
+        completionsCount,
+        bestTimes,
         bestExposureRemaining: null,
         zeroRetryClears: 0,
         totalSilhouettesCaptured: 0,
@@ -422,7 +715,7 @@
           this.data = fresh;
           return;
         }
-        for (const lvl of [1, 2]) {
+        for (const lvl of LEVEL_IDS) {
           fresh.completedLevels[lvl] = Boolean(
             parsed.completedLevels && parsed.completedLevels[lvl]
           );
@@ -478,9 +771,9 @@
             .map(([id, timestamp]) => ({ id, timestamp }));
         }
 
-        fresh.rewardUnlocked =
-          Boolean(parsed.rewardUnlocked) ||
-          (fresh.completedLevels[1] && fresh.completedLevels[2]);
+        // Legacy migration: preserve prior 2-sector rewardUnlocked/dual_expedition OR unlock when all 5 are cleared
+        const allFiveDone = LEVEL_IDS.every((id) => fresh.completedLevels[id]);
+        fresh.rewardUnlocked = Boolean(parsed.rewardUnlocked) || Boolean(fresh.achievements.dual_expedition) || allFiveDone;
         fresh.rewardUnlockedAt =
           typeof parsed.rewardUnlockedAt === "number" && Number.isFinite(parsed.rewardUnlockedAt)
             ? parsed.rewardUnlockedAt
@@ -565,7 +858,8 @@
     }
 
     recordLevelCompletion(levelId, timeSec, exposureLeft, retryCount = 0) {
-      const lvl = levelId === 2 ? 2 : 1;
+      const cfg = LEVEL_CONFIGS[levelId] || LEVEL_CONFIGS[1];
+      const lvl = cfg.id;
       const cleanTime = Number.isFinite(timeSec) && timeSec > 0 ? timeSec : 0.1;
       const cleanExp = Number.isFinite(exposureLeft) && exposureLeft >= 0 ? Number(exposureLeft.toFixed(2)) : 0;
 
@@ -589,7 +883,7 @@
       if (lvl === 1) this._unlockAchievement("ridge_clear", newlyUnlocked);
       if (lvl === 2) this._unlockAchievement("icefield_clear", newlyUnlocked);
       if (retryCount === 0) this._unlockAchievement("no_fall_sector", newlyUnlocked);
-      if ((lvl === 1 && cleanTime <= 45) || (lvl === 2 && cleanTime <= 70)) {
+      if (cleanTime <= (cfg.speedTargetSec || 70)) {
         this._unlockAchievement("speed_runner", newlyUnlocked);
       }
       if (cleanExp >= 1.8) {
@@ -597,8 +891,8 @@
       }
 
       const hadReward = this.data.rewardUnlocked;
-      const bothDone = this.data.completedLevels[1] && this.data.completedLevels[2];
-      if (bothDone) {
+      const allSectorsDone = LEVEL_IDS.every((id) => this.data.completedLevels[id]);
+      if (allSectorsDone) {
         this.data.rewardUnlocked = true;
         if (!this.data.rewardUnlockedAt) {
           this.data.rewardUnlockedAt = Date.now();
@@ -615,7 +909,11 @@
     }
 
     getCompletedSectorCount() {
-      return (this.data.completedLevels[1] ? 1 : 0) + (this.data.completedLevels[2] ? 1 : 0);
+      let count = 0;
+      for (const id of LEVEL_IDS) {
+        if (this.data.completedLevels[id]) count++;
+      }
+      return count;
     }
 
     getUnlockedAchievementCount() {
@@ -823,8 +1121,9 @@
     }
 
     setAmbienceContext(isPlaying, levelId = 1, shadowWarning = "CLEAR") {
+      const cfg = LEVEL_CONFIGS[levelId] || LEVEL_CONFIGS[1];
       this.isPlayingIntensity = Boolean(isPlaying);
-      this.ambienceLevelId = levelId === 2 ? 2 : 1;
+      this.ambienceLevelId = cfg.id;
       this.shadowWarningState = shadowWarning || "CLEAR";
       if (!this.ambienceGain || !this.ctx) return;
 
@@ -834,7 +1133,7 @@
 
       if (this._windFilter) {
         const dangerBoost = this.isPlayingIntensity && this.shadowWarningState === "DANGER" ? 85 : 0;
-        const baseFreq = this.ambienceLevelId === 2 ? 310 : 370;
+        const baseFreq = cfg.ambienceFreq || 340;
         this._windFilter.frequency.setTargetAtTime(
           (this.isPlayingIntensity ? baseFreq : 250) + dangerBoost,
           now,
@@ -842,7 +1141,7 @@
         );
       }
       if (this._droneGain) {
-        const droneTarget = this.isPlayingIntensity ? (this.ambienceLevelId === 2 ? 0.11 : 0.085) : 0.055;
+        const droneTarget = this.isPlayingIntensity ? (cfg.ambienceDrone || 0.095) : 0.055;
         this._droneGain.gain.setTargetAtTime(droneTarget, now, 0.35);
       }
       if (this._shimmerGain) {
@@ -2016,8 +2315,121 @@
     }
   }
 
+  const ENVIRONMENT_THEMES = Object.freeze({
+    ridge: {
+      key: "ridge",
+      skyStops: ["#020814", "#071832", "#0d294d", "#07162a"],
+      starPalette: STAR_COLORS_RIDGE,
+      auroraBands: 3,
+      auroraBaseY: 48,
+      auroraColors: ["#3cd7ff", "#69f5e4"],
+      beamTop: "rgba(92, 230, 255, 0.075)",
+      beamMid: "rgba(72, 195, 240, 0.03)",
+      fogMain: "rgba(24, 82, 128, 0.14)",
+      fogSub: "rgba(72, 195, 235, 0.07)",
+      farFill: "#0a203d",
+      farHi: "#13365e",
+      midFill: "#0e2b4e",
+      midHi: "#1c4d7a",
+      landmark: "monoliths",
+      mistMid: "rgba(18, 62, 102, 0.24)",
+      mistBot: "rgba(38, 128, 178, 0.36)",
+      mistSpeed: 0.45,
+      mistBandA: "rgba(110, 232, 255, 0.055)",
+      mistBandB: "rgba(145, 240, 255, 0.045)",
+    },
+    icefield: {
+      key: "icefield",
+      skyStops: ["#020410", "#0b1738", "#142f5e", "#081933"],
+      starPalette: STAR_COLORS_ICEFIELD,
+      auroraBands: 4,
+      auroraBaseY: 36,
+      auroraColors: ["#48d2ff", "#9478ff"],
+      beamTop: "rgba(120, 210, 255, 0.085)",
+      beamMid: "rgba(95, 165, 255, 0.035)",
+      fogMain: "rgba(38, 86, 156, 0.16)",
+      fogSub: "rgba(88, 175, 245, 0.08)",
+      farFill: "#091936",
+      farHi: "#1a3c6e",
+      midFill: "#0d254c",
+      midHi: "#26598f",
+      landmark: "arches",
+      mistMid: "rgba(24, 52, 104, 0.28)",
+      mistBot: "rgba(62, 140, 215, 0.42)",
+      mistSpeed: 0.72,
+      mistBandA: "rgba(130, 224, 255, 0.085)",
+      mistBandB: "rgba(165, 238, 255, 0.06)",
+    },
+    veil: {
+      key: "veil",
+      skyStops: ["#030614", "#0c1c3e", "#173c63", "#0b223d"],
+      starPalette: STAR_COLORS_RIDGE,
+      auroraBands: 4,
+      auroraBaseY: 38,
+      auroraColors: ["#5cf2ff", "#a48eff"],
+      beamTop: "rgba(145, 225, 255, 0.085)",
+      beamMid: "rgba(120, 170, 255, 0.035)",
+      fogMain: "rgba(46, 98, 158, 0.16)",
+      fogSub: "rgba(115, 200, 255, 0.08)",
+      farFill: "#0b1d3c",
+      farHi: "#1d4575",
+      midFill: "#112b54",
+      midHi: "#2c669b",
+      landmark: "monoliths",
+      mistMid: "rgba(30, 68, 118, 0.26)",
+      mistBot: "rgba(75, 165, 230, 0.38)",
+      mistSpeed: 0.62,
+      mistBandA: "rgba(145, 235, 255, 0.08)",
+      mistBandB: "rgba(180, 225, 255, 0.055)",
+    },
+    abyss: {
+      key: "abyss",
+      skyStops: ["#01030b", "#071029", "#0f234c", "#051126"],
+      starPalette: STAR_COLORS_ICEFIELD,
+      auroraBands: 4,
+      auroraBaseY: 34,
+      auroraColors: ["#3cb4ff", "#6b7eff"],
+      beamTop: "rgba(95, 175, 255, 0.075)",
+      beamMid: "rgba(75, 130, 230, 0.03)",
+      fogMain: "rgba(24, 58, 118, 0.19)",
+      fogSub: "rgba(65, 140, 225, 0.09)",
+      farFill: "#061229",
+      farHi: "#142f5c",
+      midFill: "#0a1c3b",
+      midHi: "#1c4478",
+      landmark: "arches",
+      mistMid: "rgba(16, 40, 86, 0.32)",
+      mistBot: "rgba(42, 108, 185, 0.46)",
+      mistSpeed: 0.8,
+      mistBandA: "rgba(105, 195, 255, 0.09)",
+      mistBandB: "rgba(140, 215, 255, 0.065)",
+    },
+    crown: {
+      key: "crown",
+      skyStops: ["#020a18", "#07203d", "#0e3b5c", "#09253d"],
+      starPalette: STAR_COLORS_RIDGE,
+      auroraBands: 5,
+      auroraBaseY: 30,
+      auroraColors: ["#6effc8", "#5ce6ff"],
+      beamTop: "rgba(130, 255, 225, 0.09)",
+      beamMid: "rgba(92, 230, 255, 0.04)",
+      fogMain: "rgba(30, 104, 138, 0.16)",
+      fogSub: "rgba(110, 255, 215, 0.085)",
+      farFill: "#09213c",
+      farHi: "#194a70",
+      midFill: "#0d2e50",
+      midHi: "#266e96",
+      landmark: "monoliths",
+      mistMid: "rgba(22, 82, 112, 0.28)",
+      mistBot: "rgba(68, 205, 215, 0.42)",
+      mistSpeed: 0.78,
+      mistBandA: "rgba(130, 255, 225, 0.09)",
+      mistBandB: "rgba(165, 248, 255, 0.065)",
+    },
+  });
+
   /**
-   * Renders distinct glacier environments for Level 1 (Frozen Ridge) and Level 2 (Alpine Icefield).
+   * Renders distinct glacier environments across Levels 1-5 cleanly from ENVIRONMENT_THEMES.
    */
   class GlacierEnvironment {
     constructor() {
@@ -2056,30 +2468,23 @@
       return peaks;
     }
 
-    renderBackground(ctx, cameraX, time, theme = "ridge", quality = "high") {
-      const isIcefield = theme === "icefield";
+    renderBackground(ctx, cameraX, time, themeName = "ridge", quality = "high") {
+      const t = ENVIRONMENT_THEMES[themeName] || ENVIRONMENT_THEMES.ridge;
       const cache = getCtxRenderCache(ctx);
-      const skyKey = isIcefield ? "sky_grad_ice" : "sky_grad_ridge";
+      const skyKey = `sky_grad_${t.key}`;
       let skyGrad = cache ? cache[skyKey] : null;
       if (!skyGrad) {
         skyGrad = ctx.createLinearGradient(0, 0, 0, CONFIG.HEIGHT);
-        if (isIcefield) {
-          skyGrad.addColorStop(0, "#020410");
-          skyGrad.addColorStop(0.4, "#0b1738");
-          skyGrad.addColorStop(0.78, "#142f5e");
-          skyGrad.addColorStop(1, "#081933");
-        } else {
-          skyGrad.addColorStop(0, "#020814");
-          skyGrad.addColorStop(0.45, "#071832");
-          skyGrad.addColorStop(0.82, "#0d294d");
-          skyGrad.addColorStop(1, "#07162a");
-        }
+        skyGrad.addColorStop(0, t.skyStops[0]);
+        skyGrad.addColorStop(0.42, t.skyStops[1]);
+        skyGrad.addColorStop(0.8, t.skyStops[2]);
+        skyGrad.addColorStop(1, t.skyStops[3]);
         if (cache) cache[skyKey] = skyGrad;
       }
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
 
-      const starPalette = isIcefield ? STAR_COLORS_ICEFIELD : STAR_COLORS_RIDGE;
+      const starPalette = t.starPalette;
       const starTime = time * 1.8;
       const starShift = cameraX * 0.04;
       let lastStarColor = "";
@@ -2100,29 +2505,28 @@
         }
       }
 
-      this._renderAurora(ctx, cameraX, time, isIcefield, quality);
-      this._renderGlacierLightingAndFog(ctx, cameraX, time, isIcefield, quality);
+      this._renderAurora(ctx, cameraX, time, t, quality);
+      this._renderGlacierLightingAndFog(ctx, cameraX, time, t, quality);
 
-      if (isIcefield) {
-        this._renderRidge(ctx, this.alpinePeaks, cameraX * 0.12, "#091936", "#1a3c6e");
-        this._renderRidge(ctx, this.midSpires, cameraX * 0.28, "#0d254c", "#26598f");
+      const farPeaks = t.landmark === "arches" ? this.alpinePeaks : this.farPeaks;
+      this._renderRidge(ctx, farPeaks, cameraX * 0.13, t.farFill, t.farHi);
+      this._renderRidge(ctx, this.midSpires, cameraX * 0.3, t.midFill, t.midHi);
+      if (t.landmark === "arches") {
         this._renderIcefieldArches(ctx, cameraX * 0.36, time, quality);
       } else {
-        this._renderRidge(ctx, this.farPeaks, cameraX * 0.14, "#0a203d", "#13365e");
-        this._renderRidge(ctx, this.midSpires, cameraX * 0.32, "#0e2b4e", "#1c4d7a");
         this._renderApertureMonoliths(ctx, cameraX * 0.38, time, quality);
       }
     }
 
-    _renderGlacierLightingAndFog(ctx, cameraX, time, isIcefield, quality = "high") {
+    _renderGlacierLightingAndFog(ctx, cameraX, time, t, quality = "high") {
       const highDetail = quality !== "balanced";
       const cache = getCtxRenderCache(ctx);
-      const beamKey = isIcefield ? "skybeam_grad_ice" : "skybeam_grad_ridge";
+      const beamKey = `skybeam_grad_${t.key}`;
       let beamGrad = cache ? cache[beamKey] : null;
       if (!beamGrad) {
         beamGrad = ctx.createLinearGradient(0, 0, 0, CONFIG.HEIGHT - 60);
-        beamGrad.addColorStop(0, isIcefield ? "rgba(120, 210, 255, 0.085)" : "rgba(92, 230, 255, 0.075)");
-        beamGrad.addColorStop(0.65, isIcefield ? "rgba(95, 165, 255, 0.035)" : "rgba(72, 195, 240, 0.03)");
+        beamGrad.addColorStop(0, t.beamTop);
+        beamGrad.addColorStop(0.65, t.beamMid);
         beamGrad.addColorStop(1, "rgba(20, 65, 120, 0)");
         if (cache) cache[beamKey] = beamGrad;
       }
@@ -2152,30 +2556,25 @@
       // Distant atmospheric valley fog band drifting smoothly across lower skyline
       const fogDriftA = Math.round(Math.sin(time * 0.28) * 24 - (cameraX * 0.08) % 64);
       const fogDriftB = Math.round(Math.cos(time * 0.21) * 18 - (cameraX * 0.14) % 96);
-      ctx.fillStyle = isIcefield ? "rgba(38, 86, 156, 0.16)" : "rgba(24, 82, 128, 0.14)";
+      ctx.fillStyle = t.fogMain;
       ctx.fillRect(fogDriftA - 40, 224, CONFIG.WIDTH + 80, 34);
       if (highDetail) {
-        ctx.fillStyle = isIcefield ? "rgba(88, 175, 245, 0.08)" : "rgba(72, 195, 235, 0.07)";
+        ctx.fillStyle = t.fogSub;
         ctx.fillRect(fogDriftB - 60, 244, CONFIG.WIDTH + 120, 24);
       }
     }
 
-    _renderAurora(ctx, cameraX, time, isIcefield, quality = "high") {
+    _renderAurora(ctx, cameraX, time, t, quality = "high") {
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      const bandCount = isIcefield ? (quality === "balanced" ? 2 : 4) : (quality === "balanced" ? 2 : 3);
+      const bandCount = quality === "balanced" ? 2 : t.auroraBands;
       const stepX = quality === "balanced" ? 32 : 20;
       const camPhase = cameraX * 0.002;
       for (let b = 0; b < bandCount; b++) {
-        const baseY = (isIcefield ? 36 : 48) + b * 22;
+        const baseY = t.auroraBaseY + b * 22;
         const alpha = 0.055 + (b === 1 ? 0.032 : 0.016);
-        if (isIcefield) {
-          ctx.fillStyle = b % 2 === 0 ? "#48d2ff" : "#9478ff";
-          ctx.globalAlpha = b % 2 === 0 ? alpha : alpha * 0.92;
-        } else {
-          ctx.fillStyle = b % 2 === 0 ? "#3cd7ff" : "#69f5e4";
-          ctx.globalAlpha = alpha;
-        }
+        ctx.fillStyle = b % 2 === 0 ? t.auroraColors[0] : t.auroraColors[1];
+        ctx.globalAlpha = b % 2 === 0 ? alpha : alpha * 0.92;
         const tBand = time * (0.42 + b * 0.1) + camPhase + b;
         const tCos = -time * 0.28 + b * 2;
         const tHeight = time + b;
@@ -2347,29 +2746,29 @@
       }
     }
 
-    renderForegroundMist(ctx, time, theme = "ridge", quality = "high") {
-      const isIcefield = theme === "icefield";
+    renderForegroundMist(ctx, time, themeName = "ridge", quality = "high") {
+      const t = ENVIRONMENT_THEMES[themeName] || ENVIRONMENT_THEMES.ridge;
       const cache = getCtxRenderCache(ctx);
-      const mistKey = isIcefield ? "mist_grad_ice" : "mist_grad_ridge";
+      const mistKey = `mist_grad_${t.key}`;
       let mistGrad = cache ? cache[mistKey] : null;
       if (!mistGrad) {
         mistGrad = ctx.createLinearGradient(0, CONFIG.HEIGHT - 72, 0, CONFIG.HEIGHT);
         mistGrad.addColorStop(0, "rgba(10, 32, 60, 0)");
-        mistGrad.addColorStop(0.65, isIcefield ? "rgba(24, 52, 104, 0.28)" : "rgba(18, 62, 102, 0.24)");
-        mistGrad.addColorStop(1, isIcefield ? "rgba(62, 140, 215, 0.42)" : "rgba(38, 128, 178, 0.36)");
+        mistGrad.addColorStop(0.65, t.mistMid);
+        mistGrad.addColorStop(1, t.mistBot);
         if (cache) cache[mistKey] = mistGrad;
       }
       ctx.fillStyle = mistGrad;
       ctx.fillRect(0, CONFIG.HEIGHT - 72, CONFIG.WIDTH, 72);
 
       // Slow drifting ground fog banks along the glacier abyss edge
-      const shiftA = Math.round(Math.sin(time * (isIcefield ? 0.72 : 0.45)) * 28);
-      ctx.fillStyle = isIcefield ? "rgba(130, 224, 255, 0.085)" : "rgba(110, 232, 255, 0.055)";
+      const shiftA = Math.round(Math.sin(time * t.mistSpeed) * 28);
+      ctx.fillStyle = t.mistBandA;
       ctx.fillRect(shiftA - 28, CONFIG.HEIGHT - 24, CONFIG.WIDTH + 56, 12);
 
       if (quality !== "balanced") {
-        const shiftB = Math.round(Math.cos(time * (isIcefield ? 0.55 : 0.35)) * 34);
-        ctx.fillStyle = isIcefield ? "rgba(165, 238, 255, 0.06)" : "rgba(145, 240, 255, 0.045)";
+        const shiftB = Math.round(Math.cos(time * (t.mistSpeed * 0.78)) * 34);
+        ctx.fillStyle = t.mistBandB;
         ctx.fillRect(shiftB - 34, CONFIG.HEIGHT - 38, CONFIG.WIDTH + 68, 9);
       }
     }
@@ -5320,6 +5719,7 @@
         achStatBest1: document.getElementById("ach-stat-best1"),
         achStatBest2: document.getElementById("ach-stat-best2"),
         achStatUnlocked: document.getElementById("ach-stat-unlocked"),
+        achSectorTimes: document.getElementById("ach-sector-times"),
         achCompletionPct: document.getElementById("ach-completion-pct"),
         achCompletionBar: document.getElementById("ach-completion-bar"),
         achRewardCard: document.getElementById("ach-reward-card"),
@@ -5362,6 +5762,8 @@
         btnAchSfxToggle: document.getElementById("btn-ach-sfx-toggle"),
         btnStart: document.getElementById("btn-start"),
         btnLevelSelect: document.getElementById("btn-level-select"),
+        levelSelectSummary: document.getElementById("level-select-summary"),
+        levelCardsGrid: document.getElementById("level-cards-grid"),
         btnInstructions: document.getElementById("btn-instructions"),
         btnSettings: document.getElementById("btn-settings"),
         btnMenuAudio: document.getElementById("btn-menu-audio"),
@@ -5394,10 +5796,13 @@
         btnFailRetry: document.getElementById("btn-fail-retry"),
         btnFailRestartFull: document.getElementById("btn-fail-restart-full"),
         btnFailMenu: document.getElementById("btn-fail-menu"),
+        victoryEyebrow: document.getElementById("victory-eyebrow"),
+        victoryTitle: document.getElementById("victory-title"),
         btnNextLevel: document.getElementById("btn-next-level"),
         btnVictoryReplay: document.getElementById("btn-victory-replay"),
         btnVictoryMenu: document.getElementById("btn-victory-menu"),
         victoryNote: document.getElementById("victory-note"),
+        finalTimeLabel: document.getElementById("final-time-label"),
         btnFinalReplayAll: document.getElementById("btn-final-replay-all"),
         btnFinalReplayL2: document.getElementById("btn-final-replay-l2"),
         btnFinalMenu: document.getElementById("btn-final-menu"),
@@ -5557,8 +5962,10 @@
 
       if (cfg.id === 1) {
         this._setupLevelOne(cfg);
-      } else {
+      } else if (cfg.id === 2) {
         this._setupLevelTwo(cfg);
+      } else {
+        this._setupConfiguredLevel(cfg);
       }
 
       this.solidPlatforms = [
@@ -5568,6 +5975,25 @@
 
       this._buildSilhouettePips();
       this.resetRun();
+    }
+
+    _setupConfiguredLevel(cfg) {
+      const layout = cfg.layout;
+      if (!layout) return;
+
+      this.platforms = layout.platforms.map(
+        (p) => new Platform(p.x, p.y, p.width, p.height, p.variant || "ice")
+      );
+      this.cornices = layout.cornices.map((c) => new SnowCornice(c));
+      this.beacons = layout.beacons.map((b) => new CrystalBeacon(b.x, b.y, b.scale || 1));
+      this.silhouettes = layout.silhouettes.map(
+        (s) => new SilhouetteTarget(s.id, s.x, s.y, s.lightAngleDeg, cfg.captureDuration)
+      );
+      this.checkpoints = layout.checkpoints.map(
+        (cp) => new CheckpointMarker(cp.id, cp.x, cp.y, cp.label)
+      );
+      this.exitPortal = new ExitPortal(layout.exitPortal.x, layout.exitPortal.y);
+      this.tutorialSigns = layout.tutorialSigns ? layout.tutorialSigns.slice() : [];
     }
 
     _buildSilhouettePips() {
@@ -5778,8 +6204,12 @@
           this._saveSettings();
         }, { debounceMs: 0 }));
       }
-      this._listen(this.ui.btnLevel1, "click", unlockAnd(() => this.showLevelIntro(1)));
-      this._listen(this.ui.btnLevel2, "click", unlockAnd(() => this.showLevelIntro(2)));
+      for (const lvlId of LEVEL_IDS) {
+        const cardBtn = document.getElementById(`btn-level-${lvlId}`);
+        if (cardBtn) {
+          this._listen(cardBtn, "click", unlockAnd(() => this.showLevelIntro(lvlId)));
+        }
+      }
       this._listen(this.ui.btnLevelSelectBack, "click", unlockAnd(() => this.setState(GAME_STATES.MENU)));
 
       // Instructions / How To Play
@@ -5904,11 +6334,15 @@
         this._listen(this.ui.btnFailRestartFull, "click", unlockAnd(() => this.restartCurrentLevel()));
       }
       this._listen(this.ui.btnFailMenu, "click", unlockAnd(() => this.returnToMenu()));
-      this._listen(this.ui.btnNextLevel, "click", unlockAnd(() => this.showLevelIntro(2)));
+      this._listen(
+        this.ui.btnNextLevel,
+        "click",
+        unlockAnd(() => this.showLevelIntro(Math.min(TOTAL_LEVELS, this.currentLevel + 1)))
+      );
       this._listen(this.ui.btnVictoryReplay, "click", unlockAnd(() => this.restartCurrentLevel()));
       this._listen(this.ui.btnVictoryMenu, "click", unlockAnd(() => this.returnToMenu()));
       this._listen(this.ui.btnFinalReplayAll, "click", unlockAnd(() => this.showLevelIntro(1)));
-      this._listen(this.ui.btnFinalReplayL2, "click", unlockAnd(() => this.showLevelIntro(2)));
+      this._listen(this.ui.btnFinalReplayL2, "click", unlockAnd(() => this.showLevelIntro(TOTAL_LEVELS)));
       if (this.ui.btnFinalMenu) {
         this._listen(this.ui.btnFinalMenu, "click", unlockAnd(() => this.returnToMenu()));
       }
@@ -6089,7 +6523,7 @@
       const totalAch = ACHIEVEMENTS_CATALOG.length;
 
       if (this.ui.menuProgSectors) {
-        this.ui.menuProgSectors.textContent = `SECTORS: ${clearedCount}/2`;
+        this.ui.menuProgSectors.textContent = `SECTORS: ${clearedCount}/${TOTAL_LEVELS}`;
       }
       if (this.ui.menuProgCaptures) {
         this.ui.menuProgCaptures.textContent = `CAPTURES: ${d.totalSilhouettesCaptured}`;
@@ -6104,28 +6538,41 @@
       const fmtBest = (lvl) =>
         d.bestTimes[lvl] !== null ? this._formatTime(d.bestTimes[lvl]) : "--:--.-";
 
-      if (this.ui.lvl1Record) {
-        const clears1 = d.completionsCount[1] || 0;
-        const done1 = d.completedLevels[1];
-        this.ui.lvl1Record.textContent = done1
-          ? `CLEARED • BEST ${fmtBest(1)} • ${clears1}x`
-          : `UNCOMPLETED • BEST --:--.-`;
-        this.ui.lvl1Record.classList.toggle("is-cleared", done1);
+      for (const id of LEVEL_IDS) {
+        const recordEl = document.getElementById(`lvl${id}-record`);
+        const cardEl = document.getElementById(`btn-level-${id}`);
+        const done = Boolean(d.completedLevels[id]);
+        const clears = d.completionsCount[id] || 0;
+        if (recordEl) {
+          recordEl.textContent = done
+            ? `CLEARED • BEST ${fmtBest(id)} • ${clears}x`
+            : `UNCOMPLETED • BEST --:--.-`;
+          recordEl.classList.toggle("is-cleared", done);
+        }
+        if (cardEl) {
+          cardEl.classList.toggle("is-completed", done);
+        }
       }
-      if (this.ui.lvl2Record) {
-        const clears2 = d.completionsCount[2] || 0;
-        const done2 = d.completedLevels[2];
-        this.ui.lvl2Record.textContent = done2
-          ? `CLEARED • BEST ${fmtBest(2)} • ${clears2}x`
-          : `UNCOMPLETED • BEST --:--.-`;
-        this.ui.lvl2Record.classList.toggle("is-cleared", done2);
+      if (this.ui.levelSelectSummary) {
+        this.ui.levelSelectSummary.textContent = `${clearedCount} / ${TOTAL_LEVELS} SECTORS CLEARED`;
       }
 
-      if (this.ui.achStatSectors) this.ui.achStatSectors.textContent = `${clearedCount} / 2`;
+      if (this.ui.achStatSectors) this.ui.achStatSectors.textContent = `${clearedCount} / ${TOTAL_LEVELS}`;
       if (this.ui.achStatCaptures) this.ui.achStatCaptures.textContent = String(d.totalSilhouettesCaptured);
       if (this.ui.achStatBest1) this.ui.achStatBest1.textContent = fmtBest(1);
       if (this.ui.achStatBest2) this.ui.achStatBest2.textContent = fmtBest(2);
       if (this.ui.achStatUnlocked) this.ui.achStatUnlocked.textContent = `${achCount} / ${totalAch}`;
+
+      if (this.ui.achSectorTimes && typeof document.createElement === "function") {
+        this.ui.achSectorTimes.textContent = "";
+        for (const id of LEVEL_IDS) {
+          const done = Boolean(d.completedLevels[id]);
+          const chip = document.createElement("span");
+          chip.className = `sector-time-chip${done ? " is-cleared" : ""}`;
+          chip.textContent = done ? `S0${id}: ${fmtBest(id)}` : `S0${id}: --:--.-`;
+          this.ui.achSectorTimes.appendChild(chip);
+        }
+      }
 
       const pct = this.progression.getCompletionPercentage();
       if (this.ui.achCompletionPct) this.ui.achCompletionPct.textContent = `${pct}%`;
@@ -6154,12 +6601,12 @@
       if (this.ui.achRewardDesc) {
         this.ui.achRewardDesc.textContent = d.rewardUnlocked
           ? "Aurora Prism Core active! Your iris emits a prismatic cosmic shimmer on every sector."
-          : "Complete both Sector 01 & Sector 02 to unlock the cosmetic Aurora Prism halo on your iris.";
+          : `Complete all ${TOTAL_LEVELS} glacial sectors to unlock the cosmetic Aurora Prism halo on your iris.`;
       }
       if (this.ui.achRewardTime) {
         this.ui.achRewardTime.textContent = d.rewardUnlocked && d.rewardUnlockedAt
           ? `Unlocked ${this._formatAwardDate(d.rewardUnlockedAt)} • Tap to inspect artifact`
-          : `Progress: ${clearedCount} / 2 sectors cleared • Tap to inspect`;
+          : `Progress: ${clearedCount} / ${TOTAL_LEVELS} sectors cleared • Tap to inspect`;
       }
 
       if (this.ui.finalRewardBanner) {
@@ -6774,8 +7221,7 @@
         if (this.silhouettes[i].captured) capturedCount++;
       }
       if (this.ui.pauseSector) {
-        this.ui.pauseSector.textContent =
-          this.currentLevel === 1 ? "01 // FROZEN RIDGE" : "02 // ALPINE ICEFIELD";
+        this.ui.pauseSector.textContent = `${String(this.levelConfig.id).padStart(2, "0")} // ${this.levelConfig.introTitle}`;
       }
       if (this.ui.pauseSilhouettes) {
         this.ui.pauseSilhouettes.textContent = `${capturedCount} / ${this.silhouettes.length}`;
@@ -6822,15 +7268,12 @@
       this.ui.introSilhouettes.textContent = String(this.silhouettes.length);
       this.ui.introExposure.textContent = `${cfg.exposureMax.toFixed(1)}s`;
       if (this.ui.introTolerance) {
-        this.ui.introTolerance.textContent =
-          cfg.id === 2 ? `±${cfg.alignToleranceDeg}° DUAL` : `±${cfg.alignToleranceDeg}° WIDE`;
+        const tierLabel = cfg.shutterTier === 2 ? "DUAL" : "WIDE";
+        this.ui.introTolerance.textContent = `±${cfg.alignToleranceDeg}° ${tierLabel}`;
       }
       this.ui.introCornices.textContent = cfg.introCornices;
       if (this.ui.introTip) {
-        this.ui.introTip.textContent =
-          cfg.id === 2
-            ? "TIP: Watch for cracking snow ledges and overhead warning fissures while locking the tighter ±9° iris."
-            : "TIP: Align the cyan iris inside the yellow skylight arc before pressing F or holding Light to conserve exposure.";
+        this.ui.introTip.textContent = cfg.introTip;
       }
       this.setState(GAME_STATES.LEVEL_INTRO);
     }
@@ -7035,7 +7478,7 @@
           unlockedAt: this.progression.data.rewardUnlockedAt,
           isSpecialReward: true,
         });
-        this.showFeedback("BOTH SECTORS CLEARED // AURORA PRISM REWARD UNLOCKED!", 3.4, "checkpoint");
+        this.showFeedback("ALL SECTORS CLEARED // AURORA PRISM REWARD UNLOCKED!", 3.4, "checkpoint");
       }
       this._syncProgressionUI();
       this._queueAchievements(awardQueue);
@@ -7045,28 +7488,42 @@
 
       const bestBadge = progResult.isNewBest ? " (NEW BEST!)" : "";
 
-      if (this.currentLevel === 1) {
+      if (this.currentLevel < TOTAL_LEVELS) {
+        const nextLevelId = this.currentLevel + 1;
+        const nextCfg = LEVEL_CONFIGS[nextLevelId];
         this.audio.playVictory(false);
+        if (this.ui.victoryEyebrow) {
+          this.ui.victoryEyebrow.textContent = `${this.levelConfig.sectorTag} // APERTURE STABILIZED`;
+        }
+        if (this.ui.victoryTitle) {
+          this.ui.victoryTitle.textContent = `LEVEL ${this.currentLevel} COMPLETE`;
+        }
+        if (this.ui.btnNextLevel && nextCfg) {
+          this.ui.btnNextLevel.textContent = `Continue to Level ${nextLevelId}: ${nextCfg.introTitle}`;
+        }
         this.ui.victoryTime.textContent = `${timeStr}${bestBadge}`;
         this.ui.victorySilhouettes.textContent = `${captured} / ${total}`;
         this.ui.victoryExposure.textContent = expStr;
         if (this.ui.victoryNote) {
           this.ui.victoryNote.textContent =
             this.checkpointRetryCount === 0
-              ? `Clean sweep — zero falls! Total silhouettes captured: ${this.progression.data.totalSilhouettesCaptured}.`
-              : `All silhouettes captured (${this.checkpointRetryCount} checkpoint recovery). Proceed to the Alpine Icefield.`;
+              ? `Clean sweep — zero falls! Proceed to Sector 0${nextLevelId} (${nextCfg.introTitle}). Total captures: ${this.progression.data.totalSilhouettesCaptured}.`
+              : `All silhouettes captured (${this.checkpointRetryCount} checkpoint recovery). Proceed to ${nextCfg.introTitle}.`;
         }
         this.setState(GAME_STATES.VICTORY);
       } else {
         this.audio.playVictory(true);
+        if (this.ui.finalTimeLabel) {
+          this.ui.finalTimeLabel.textContent = `LEVEL ${TOTAL_LEVELS} TIME`;
+        }
         this.ui.finalTime.textContent = `${timeStr}${bestBadge}`;
         this.ui.finalSilhouettes.textContent = `${captured} / ${total}`;
         this.ui.finalExposure.textContent = expStr;
         if (this.ui.finalNote) {
           this.ui.finalNote.textContent =
             this.checkpointRetryCount === 0
-              ? `Clean summit clear! Total lifetime captures: ${this.progression.data.totalSilhouettesCaptured}.`
-              : `Expedition complete with ${this.checkpointRetryCount} checkpoint recovery — total captures: ${this.progression.data.totalSilhouettesCaptured}.`;
+              ? `Clean Aurora Crown summit clear! Total lifetime captures: ${this.progression.data.totalSilhouettesCaptured}.`
+              : `All ${TOTAL_LEVELS} sectors complete (${this.checkpointRetryCount} checkpoint recovery) — total captures: ${this.progression.data.totalSilhouettesCaptured}.`;
         }
         this.setState(GAME_STATES.FINAL_VICTORY);
       }
@@ -7368,7 +7825,7 @@
           dt,
           this.ambientTime,
           this.camera.x - prevCamX,
-          this.currentLevel === 2 ? 1.45 : 1.0
+          this.levelConfig.snowDensity || 1.0
         );
         this._updateHud();
       } else {
@@ -7512,10 +7969,11 @@
       const nearest = this._getNearestUncapturedSilhouette();
       let objectiveText = "";
       if (this.exitPortal && this.exitPortal.unlocked) {
-        objectiveText =
-          this.currentLevel === 1
-            ? "All silhouettes captured (2/2)! Enter the glowing Exit Aperture ahead →"
-            : "All 3 silhouettes captured (3/3)! Reach the Summit Exit Portal →";
+        const exitMsg =
+          this.currentLevel >= TOTAL_LEVELS
+            ? "Reach the Aurora Crown Summit Portal →"
+            : "Enter the glowing Exit Aperture ahead →";
+        objectiveText = `All silhouettes captured (${capturedCount}/${totalCount})! ${exitMsg}`;
       } else if (nearest && nearest.isPlayerInRange(this.player)) {
         if (!this.aperture.isAligned) {
           objectiveText = this.aperture.lightActive
@@ -7530,7 +7988,7 @@
       } else if (nearest) {
         const dirCue = nearest.x >= this.player.x ? "ahead →" : "← behind";
         const distM = Math.max(1, Math.round(Math.abs(nearest.x - this.player.x) / 10));
-        const hazardTip = this.currentLevel === 2 ? "Watch collapsing cornices & your 3s shadow." : "Outrun your 3s shadow.";
+        const hazardTip = this.levelConfig.hazardTip || "Outrun your 3s shadow.";
         objectiveText = `Objective ${capturedCount}/${totalCount}: Reach Silhouette #${nearest.id} (${distM}m ${dirCue}) • ${hazardTip}`;
       }
       this._setHudText("objective", this.ui.hudObjective, objectiveText);
