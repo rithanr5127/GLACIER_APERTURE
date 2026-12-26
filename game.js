@@ -481,6 +481,7 @@
    * High-level game states managed by the central state machine.
    */
   const GAME_STATES = Object.freeze({
+    HOME: "HOME",
     MENU: "MENU",
     LEVEL_SELECT: "LEVEL_SELECT",
     ACHIEVEMENTS: "ACHIEVEMENTS",
@@ -6958,6 +6959,15 @@
         touchRotCw: document.getElementById("touch-rot-cw"),
         touchExpose: document.getElementById("touch-expose"),
         touchInteract: document.getElementById("touch-interact"),
+        homeOverlay: document.getElementById("home-overlay"),
+        btnPlayNow: document.getElementById("btn-play-now"),
+        btnBackHome: document.getElementById("btn-back-home"),
+        homeStatLevels: document.getElementById("home-stat-levels"),
+        homeStatCleared: document.getElementById("home-stat-cleared"),
+        homeStatCaptures: document.getElementById("home-stat-captures"),
+        homeStatAchievements: document.getElementById("home-stat-achievements"),
+        homeStatAchBar: document.getElementById("home-stat-ach-bar"),
+        homeStatRewards: document.getElementById("home-stat-rewards"),
         menuOverlay: document.getElementById("menu-overlay"),
         levelSelectOverlay: document.getElementById("level-select-overlay"),
         instructionsOverlay: document.getElementById("instructions-overlay"),
@@ -7142,7 +7152,7 @@
       this._inspectorPausedGame = false;
       this.achSfxEnabled = true;
 
-      this.state = GAME_STATES.MENU;
+      this.state = GAME_STATES.HOME;
       this.settingsReturnState = GAME_STATES.MENU;
       this.graphicsQuality = "high";
       this.feedbackTimer = 0;
@@ -7213,7 +7223,7 @@
       this._listen(document, "gesturechange", blockPinchDuringPlay, { passive: false });
 
       this.loadLevel(1);
-      this.setState(GAME_STATES.MENU);
+      this.setState(GAME_STATES.HOME);
       this._rafId = requestAnimationFrame(this._boundLoop);
     }
 
@@ -7489,6 +7499,24 @@
         }
         fn();
       };
+
+      // Page 01 Profile Homepage & Back-to-Home Navigation (preserves saved state & audio)
+      if (this.ui.btnPlayNow) {
+        this._listen(this.ui.btnPlayNow, "click", unlockAnd(() => {
+          if (this.state !== GAME_STATES.HOME) return;
+          this.transitionAlpha = 0.45;
+          this._syncProgressionUI();
+          this.setState(GAME_STATES.MENU);
+        }));
+      }
+      if (this.ui.btnBackHome) {
+        this._listen(this.ui.btnBackHome, "click", unlockAnd(() => {
+          if (this.state !== GAME_STATES.MENU) return;
+          this.transitionAlpha = 0.45;
+          this._syncProgressionUI();
+          this.setState(GAME_STATES.HOME);
+        }));
+      }
 
       // Main Menu & Level Select
       this._listen(this.ui.btnStart, "click", unlockAnd(() => this.showLevelIntro(1)));
@@ -7922,6 +7950,32 @@
         if (typeof this.ui.achCompletionBar.setAttribute === "function") {
           this.ui.achCompletionBar.setAttribute("aria-valuenow", String(pct));
         }
+      }
+
+      if (this.ui.homeStatLevels) {
+        this.ui.homeStatLevels.textContent = `${TOTAL_LEVELS} SECTORS (01–0${TOTAL_LEVELS})`;
+      }
+      if (this.ui.homeStatCleared) {
+        this.ui.homeStatCleared.textContent = `${clearedCount} / ${TOTAL_LEVELS}`;
+      }
+      if (this.ui.homeStatCaptures) {
+        this.ui.homeStatCaptures.textContent = String(d.totalSilhouettesCaptured);
+      }
+      if (this.ui.homeStatAchievements) {
+        this.ui.homeStatAchievements.textContent = `${achCount} / ${totalAch}`;
+      }
+      if (this.ui.homeStatAchBar) {
+        this.ui.homeStatAchBar.style.width = `${pct}%`;
+        if (typeof this.ui.homeStatAchBar.setAttribute === "function") {
+          this.ui.homeStatAchBar.setAttribute("aria-valuenow", String(pct));
+        }
+      }
+      if (this.ui.homeStatRewards) {
+        this.ui.homeStatRewards.textContent = d.crownMasterUnlocked
+          ? "PRISM CORE + HORIZON CROWN"
+          : d.rewardUnlocked
+            ? "AURORA PRISM CORE"
+            : "LOCKED";
       }
 
       const unread = this.progression.getUnreadCount();
@@ -8505,6 +8559,10 @@
     setState(nextState) {
       this.state = nextState;
 
+      if (this.ui.homeOverlay) {
+        this.ui.homeOverlay.classList.toggle("hidden", nextState !== GAME_STATES.HOME);
+        this.ui.homeOverlay.setAttribute("aria-hidden", String(nextState !== GAME_STATES.HOME));
+      }
       this.ui.menuOverlay.classList.toggle("hidden", nextState !== GAME_STATES.MENU);
       this.ui.levelSelectOverlay.classList.toggle("hidden", nextState !== GAME_STATES.LEVEL_SELECT);
       if (this.ui.achievementsOverlay) {
@@ -8612,6 +8670,7 @@
 
     _focusOverlayPrimary(state) {
       const targetMap = {
+        [GAME_STATES.HOME]: this.ui.btnPlayNow,
         [GAME_STATES.MENU]: this.ui.btnStart,
         [GAME_STATES.LEVEL_SELECT]: this.ui.btnLevel1,
         [GAME_STATES.ACHIEVEMENTS]: this.ui.btnAchievementsBack,
