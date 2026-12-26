@@ -336,80 +336,142 @@
       sectorTag: "SECTOR 05",
       badge: "FINALE",
       difficulty: "Master",
-      mainMechanic: "Summit Mastery (±7°)",
+      mainMechanic: "Multi-Aperture Sync (±7°)",
       hudLabel: "LEVEL 5 // AURORA CROWN",
       introEyebrow: "SECTOR 05 // FINAL SUMMIT",
       introTitle: "AURORA CROWN",
-      cardDesc: "Ascend the luminous polar zenith with a razor ±7° iris and relentless hazards.",
+      cardDesc: "Synchronize sequential prism relays, cross summit lifts and gales, and capture 4 silhouettes with a ±7° iris.",
       introDesc:
-        "Reach the Aurora Crown summit: master the ±7° ultra-precision shutter over collapsing ice spans and stabilize the expedition.",
+        "Ascend the Aurora Crown summit: align sequential crystal relays across moving lifts and summit gales, capture all 4 ±7° silhouettes, and synchronize the Final Convergence Prism to unlock the polar portal.",
       introTip:
-        "TIP: Center your ±7° alignment for peak sharpness bonus to capture all 4 summit silhouettes smoothly.",
-      introCornices: "MAXIMUM",
+        "TIP: Tune Prism Stations #1 → #2 → #3 → Final Convergence Prism #4 in order; use ±7° precision to capture every summit silhouette.",
+      introCornices: "FULL COMBINED",
       theme: "crown",
-      worldWidth: 3000,
+      worldWidth: 3100,
       spawnX: 40,
       spawnY: 264,
-      exposureMax: 5.4,
+      exposureMax: 5.5,
       alignToleranceDeg: 7,
       shutterTier: 2,
       captureDuration: 1.05,
-      speedTargetSec: 96,
-      snowDensity: 1.65,
+      speedTargetSec: 98,
+      snowDensity: 1.7,
       ambienceFreq: 265,
       ambienceDrone: 0.125,
       hasHazards: true,
-      hazardTip: "Lock ±7° peak sharpness & summit before your shadow!",
+      hazardTip: "Sync prisms, lock ±7° iris, & brave summit hazards.",
       bannerText: "LEVEL 5 // AURORA CROWN",
       layout: {
         platforms: [
           { x: 0, y: 288, width: 175, height: 72, variant: "ice" },
-          { x: 221, y: 256, width: 92, height: 18, variant: "bridge" },
-          { x: 359, y: 226, width: 195, height: 134, variant: "ice" },
-          { x: 742, y: 228, width: 195, height: 132, variant: "ice" },
-          { x: 983, y: 198, width: 180, height: 162, variant: "ice" },
-          { x: 1351, y: 214, width: 210, height: 146, variant: "ice" },
-          { x: 1609, y: 188, width: 96, height: 18, variant: "bridge" },
-          { x: 1893, y: 202, width: 230, height: 158, variant: "ice" },
-          { x: 2171, y: 178, width: 110, height: 18, variant: "bridge" },
-          { x: 2329, y: 164, width: 671, height: 196, variant: "ice" },
+          { x: 221, y: 256, width: 96, height: 18, variant: "bridge" },
+          { x: 363, y: 226, width: 220, height: 134, variant: "ice" },
+          { x: 754, y: 228, width: 196, height: 132, variant: "ice" },
+          { x: 996, y: 198, width: 92, height: 18, variant: "bridge" },
+          { x: 1134, y: 216, width: 230, height: 144, variant: "ice" },
+          { x: 1536, y: 186, width: 100, height: 18, variant: "bridge" },
+          { x: 1808, y: 206, width: 240, height: 154, variant: "ice" },
+          { x: 2096, y: 182, width: 96, height: 18, variant: "bridge" },
+          { x: 2240, y: 164, width: 860, height: 196, variant: "ice" },
+        ],
+        movingPlatforms: [
+          { x: 632, y: 214, width: 82, height: 16, moveRangeX: 14, moveRangeY: 22, moveSpeed: 1.35, phaseOffset: 0.2, kind: "shuttle" },
+          { x: 1682, y: 196, width: 80, height: 16, moveRangeY: 34, moveSpeed: 1.35, phaseOffset: 0.8, kind: "elevator" },
+        ],
+        windZones: [
+          { x: 1515, y: 86, width: 165, height: 120, forceX: 90, forceY: -165, gustPeriod: 3.9, activeDuration: 2.2, phaseOffset: 0.4, label: "SUMMIT UPDRAFT" },
+          { x: 2080, y: 78, width: 175, height: 120, forceX: -115, forceY: 0, gustPeriod: 3.6, activeDuration: 1.9, phaseOffset: 1.2, label: "SUMMIT GALE" },
         ],
         cornices: [
-          { x: 250, y: 92, width: 42, height: 13, active: true, kind: "overhead", moveRange: 28, moveSpeed: 1.55, phaseOffset: 0.2, cycleDuration: 1.9, warningDuration: 1.05, reformDuration: 1.4 },
-          { x: 428, y: 80, width: 48, height: 14, active: true, kind: "overhead", moveRange: 38, moveSpeed: 1.7, phaseOffset: 1.2, cycleDuration: 1.75, warningDuration: 0.95, reformDuration: 1.35 },
-          { x: 602, y: 208, width: 70, height: 16, active: true, kind: "platform", moveRange: 22, moveSpeed: 1.45, phaseOffset: 0.1, cycleDuration: 0, warningDuration: 0.9, reformDuration: 1.75 },
-          { x: 820, y: 82, width: 48, height: 14, active: true, kind: "overhead", moveRange: 38, moveSpeed: 1.8, phaseOffset: 0.7, cycleDuration: 1.65, warningDuration: 0.9, reformDuration: 1.3 },
-          { x: 1211, y: 188, width: 68, height: 16, active: true, kind: "platform", moveRange: 22, moveSpeed: 1.55, phaseOffset: 1.4, cycleDuration: 0, warningDuration: 0.88, reformDuration: 1.75 },
-          { x: 1410, y: 78, width: 50, height: 14, active: true, kind: "overhead", moveRange: 42, moveSpeed: 1.85, phaseOffset: 2.0, cycleDuration: 1.55, warningDuration: 0.88, reformDuration: 1.25 },
-          { x: 1753, y: 178, width: 68, height: 16, active: true, kind: "platform", moveRange: 22, moveSpeed: 1.6, phaseOffset: 0.5, cycleDuration: 0, warningDuration: 0.85, reformDuration: 1.7 },
-          { x: 1965, y: 74, width: 52, height: 14, active: true, kind: "overhead", moveRange: 44, moveSpeed: 1.95, phaseOffset: 0.3, cycleDuration: 1.48, warningDuration: 0.85, reformDuration: 1.22 },
-          { x: 2205, y: 68, width: 44, height: 13, active: true, kind: "overhead", moveRange: 28, moveSpeed: 2.0, phaseOffset: 1.6, cycleDuration: 1.42, warningDuration: 0.85, reformDuration: 1.2 },
+          { x: 248, y: 92, width: 42, height: 13, active: true, kind: "overhead", moveRange: 28, moveSpeed: 1.55, phaseOffset: 0.2, cycleDuration: 1.9, warningDuration: 1.05, reformDuration: 1.4 },
+          { x: 826, y: 80, width: 48, height: 14, active: true, kind: "overhead", moveRange: 38, moveSpeed: 1.8, phaseOffset: 0.7, cycleDuration: 1.65, warningDuration: 0.9, reformDuration: 1.3 },
+          { x: 1410, y: 200, width: 84, height: 16, active: true, kind: "platform", moveRange: 10, moveSpeed: 1.4, phaseOffset: 0.9, cycleDuration: 0, warningDuration: 0.9, reformDuration: 1.75 },
+          { x: 1900, y: 66, width: 48, height: 14, active: true, kind: "overhead", moveRange: 40, moveSpeed: 1.85, phaseOffset: 0.3, cycleDuration: 1.5, warningDuration: 0.88, reformDuration: 1.25 },
+        ],
+        crystalPrisms: [
+          {
+            id: 1,
+            x: 404,
+            y: 226,
+            targetSilhouetteId: 1,
+            presetAnglesDeg: [-56, -28, -3, 20],
+            initialStep: 0,
+            alignedStep: 2,
+            sourceX: 384,
+            sourceY: 70,
+            maxRayDist: 210,
+          },
+          {
+            id: 2,
+            x: 1172,
+            y: 216,
+            targetSilhouetteId: 2,
+            requiresUpstreamIds: [1],
+            presetAnglesDeg: [-140, -45, -3, 24],
+            initialStep: 0,
+            alignedStep: 2,
+            sourceX: 1152,
+            sourceY: 66,
+            maxRayDist: 220,
+          },
+          {
+            id: 3,
+            x: 1848,
+            y: 206,
+            targetSilhouetteId: 3,
+            requiresUpstreamIds: [2],
+            presetAnglesDeg: [-60, -34, -3, 25],
+            initialStep: 0,
+            alignedStep: 2,
+            sourceX: 1824,
+            sourceY: 64,
+            maxRayDist: 220,
+          },
+          {
+            id: 4,
+            x: 2630,
+            y: 164,
+            targetPortal: true,
+            requiresUpstreamIds: [1, 2, 3],
+            presetAnglesDeg: [-55, -28, -2, 22],
+            initialStep: 0,
+            alignedStep: 2,
+            sourceX: 2595,
+            sourceY: 44,
+            maxRayDist: 220,
+          },
+        ],
+        crystalObstacles: [
+          { kind: "beam", x: 1033, y: 38, width: 18, height: 32, beamHeight: 128, cyclePeriod: 3.3, chargeDuration: 1.1, activeDuration: 0.78, phaseOffset: 0.5 },
+          { kind: "blocker", x: 1236, y: 144, width: 16, height: 36, moveRangeY: 24, moveSpeed: 1.55, phaseOffset: 0.6 },
+          { kind: "beam", x: 2135, y: 36, width: 18, height: 30, beamHeight: 116, cyclePeriod: 3.1, chargeDuration: 1.0, activeDuration: 0.75, phaseOffset: 1.8 },
+          { kind: "blocker", x: 2704, y: 92, width: 16, height: 36, moveRangeY: 22, moveSpeed: 1.85, phaseOffset: 1.1 },
         ],
         beacons: [
           { x: 124, y: 288, scale: 1.0 },
-          { x: 392, y: 226, scale: 1.0 },
-          { x: 780, y: 228, scale: 0.95 },
-          { x: 1020, y: 198, scale: 1.05 },
-          { x: 1385, y: 214, scale: 1.05 },
-          { x: 1656, y: 188, scale: 0.9 },
-          { x: 1935, y: 202, scale: 1.1 },
-          { x: 2490, y: 164, scale: 1.25 },
+          { x: 384, y: 226, scale: 1.05 },
+          { x: 785, y: 228, scale: 0.95 },
+          { x: 1152, y: 216, scale: 1.05 },
+          { x: 1584, y: 186, scale: 0.92 },
+          { x: 1824, y: 206, scale: 1.1 },
+          { x: 2295, y: 164, scale: 1.15 },
+          { x: 2560, y: 164, scale: 1.25 },
         ],
         silhouettes: [
-          { id: 1, x: 455, y: 226, lightAngleDeg: -50 },
-          { id: 2, x: 1070, y: 198, lightAngleDeg: -132 },
-          { id: 3, x: 1440, y: 214, lightAngleDeg: -64 },
-          { id: 4, x: 1995, y: 202, lightAngleDeg: -118 },
+          { id: 1, x: 514, y: 226, lightAngleDeg: -50, requiresRefraction: true, linkedPrismId: 1 },
+          { id: 2, x: 1306, y: 216, lightAngleDeg: -132, requiresRefraction: true, linkedPrismId: 2 },
+          { id: 3, x: 1968, y: 206, lightAngleDeg: -64, requiresRefraction: true, linkedPrismId: 3 },
+          { id: 4, x: 2380, y: 164, lightAngleDeg: -118 },
         ],
         checkpoints: [
-          { id: 1, x: 880, y: 228, label: "CROWN ASCENT" },
-          { id: 2, x: 1505, y: 214, label: "POLAR SPIRE" },
-          { id: 3, x: 2065, y: 202, label: "ZENITH ANCHOR" },
+          { id: 1, x: 556, y: 226, label: "SUMMIT VANGUARD" },
+          { id: 2, x: 1344, y: 216, label: "OPTICAL RELAY" },
+          { id: 3, x: 2020, y: 206, label: "ZENITH ANCHOR" },
         ],
-        exitPortal: { x: 2800, y: 164 },
+        exitPortal: { x: 2790, y: 164, requiresPrismSync: true, theme: "crown" },
         tutorialSigns: [
-          { x: 112, y: 175, line1: "SECTOR 05 // AURORA CROWN", line2: "Summit trial (±7° iris) • Outrun every hazard" },
-          { x: 2560, y: 98, line1: "AURORA CROWN PORTAL", line2: "Enter after capturing all 4 summit silhouettes" },
+          { x: 110, y: 175, line1: "SECTOR 05 // AURORA CROWN", line2: "Sequential Prism Sync (#1→#4) + ±7° Zenith Iris" },
+          { x: 2330, y: 90, line1: "FINAL CONVERGENCE ALTAR", line2: "Capture S4, then tune Prism #4 into the Aurora Portal" },
         ],
       },
     },
@@ -499,11 +561,20 @@
     {
       id: "dual_expedition",
       title: "AURORA MASTER",
-      desc: "Complete all 5 glacial sectors to unlock the Aurora Prism Core reward.",
-      conditionText: "Clear Sectors 01 through 05 (or preserve an existing legacy unlock).",
+      desc: "Complete both foundational sectors (01 & 02) to unlock the Aurora Prism Core reward.",
+      conditionText: "Clear Sector 01 (Frozen Ridge) and Sector 02 (Alpine Icefield).",
       rarity: "LEGENDARY",
       category: "CROWN",
       icon: "★",
+    },
+    {
+      id: "crown_conqueror",
+      title: "CROWN SOVEREIGN",
+      desc: "Complete all 5 glacial sectors to conquer the Aurora Crown summit.",
+      conditionText: "Clear Sectors 01 through 05 including Multi-Aperture Sync at Aurora Crown.",
+      rarity: "LEGENDARY",
+      category: "SUMMIT",
+      icon: "♛",
     },
   ]);
 
@@ -511,7 +582,7 @@
     id: "aurora_prism",
     title: "AURORA PRISM CORE",
     desc: "Legendary expedition artifact that infuses your explorer's iris with an aurora cosmic halo across all sectors.",
-    conditionText: "Complete all five sectors (or retain legacy dual-sector completion).",
+    conditionText: "Complete Sectors 01 & 02 (preserved across all five sectors).",
     rarity: "LEGENDARY",
     category: "SPECIAL ARTIFACT",
   });
@@ -586,7 +657,14 @@
       }
       case "dual_expedition":
       case "aurora_prism": {
+        const doneDual = (c1 ? 1 : 0) + (c2 ? 1 : 0);
         const pct = unlocked || Boolean(data && data.rewardUnlocked)
+          ? 100
+          : Math.round((doneDual / 2) * 100);
+        return { current: doneDual, target: 2, pct, label: `${doneDual} / 2 Core Sectors` };
+      }
+      case "crown_conqueror": {
+        const pct = unlocked || Boolean(data && data.crownMasterUnlocked)
           ? 100
           : Math.round((completedCount / TOTAL_LEVELS) * 100);
         return { current: completedCount, target: TOTAL_LEVELS, pct, label: `${completedCount} / ${TOTAL_LEVELS} Sectors Cleared` };
@@ -671,6 +749,14 @@
           <circle cx="32" cy="32" r="15" stroke="${glyphColor}" stroke-width="1.4"/>
           <polygon points="32,16 36.2,26.8 47.6,27.2 38.6,34.4 41.8,45.6 32,39.2 22.2,45.6 25.4,34.4 16.4,27.2 27.8,26.8" fill="${accentColor}" fill-opacity="0.92" stroke="${glyphColor}" stroke-width="1.2" stroke-linejoin="round"/>`;
         break;
+      case "crown_conqueror":
+        glyph = `
+          <path d="M16 42 L19 23 L27 32 L32 18 L37 32 L45 23 L48 42 Z" fill="${glyphColor}" fill-opacity="0.26" stroke="${accentColor}" stroke-width="1.7" stroke-linejoin="round"/>
+          <rect x="16" y="44" width="32" height="3.5" rx="1.5" fill="${glyphColor}"/>
+          <circle cx="32" cy="17" r="2.6" fill="${accentColor}"/>
+          <circle cx="19" cy="22" r="2.1" fill="${glyphColor}"/>
+          <circle cx="45" cy="22" r="2.1" fill="${glyphColor}"/>`;
+        break;
       case "aurora_prism":
       default:
         return `
@@ -739,6 +825,8 @@
         recentUnlocks: [],
         rewardUnlocked: false,
         rewardUnlockedAt: null,
+        crownMasterUnlocked: false,
+        crownMasterUnlockedAt: null,
       };
     }
 
@@ -830,14 +918,23 @@
             .map(([id, timestamp]) => ({ id, timestamp }));
         }
 
-        // Legacy migration: preserve prior 2-sector rewardUnlocked/dual_expedition OR unlock when all 5 are cleared
-        const allFiveDone = LEVEL_IDS.every((id) => fresh.completedLevels[id]);
-        fresh.rewardUnlocked = Boolean(parsed.rewardUnlocked) || Boolean(fresh.achievements.dual_expedition) || allFiveDone;
+        // Legacy migration: preserve prior 2-sector rewardUnlocked/dual_expedition OR unlock when Sectors 1 & 2 clear
+        const dualDone = Boolean(fresh.completedLevels[1] && fresh.completedLevels[2]);
+        fresh.rewardUnlocked = Boolean(parsed.rewardUnlocked) || Boolean(fresh.achievements.dual_expedition) || dualDone;
         fresh.rewardUnlockedAt =
           typeof parsed.rewardUnlockedAt === "number" && Number.isFinite(parsed.rewardUnlockedAt)
             ? parsed.rewardUnlockedAt
             : fresh.rewardUnlocked
               ? (fresh.achievements.dual_expedition || Date.now())
+              : null;
+
+        const allFiveDone = LEVEL_IDS.every((id) => fresh.completedLevels[id]);
+        fresh.crownMasterUnlocked = Boolean(parsed.crownMasterUnlocked) || Boolean(fresh.achievements.crown_conqueror) || allFiveDone;
+        fresh.crownMasterUnlockedAt =
+          typeof parsed.crownMasterUnlockedAt === "number" && Number.isFinite(parsed.crownMasterUnlockedAt)
+            ? parsed.crownMasterUnlockedAt
+            : fresh.crownMasterUnlocked
+              ? (fresh.achievements.crown_conqueror || Date.now())
               : null;
         this.data = fresh;
       } catch (_err) {
@@ -950,8 +1047,7 @@
       }
 
       const hadReward = this.data.rewardUnlocked;
-      const allSectorsDone = LEVEL_IDS.every((id) => this.data.completedLevels[id]);
-      if (allSectorsDone) {
+      if (this.data.completedLevels[1] && this.data.completedLevels[2]) {
         this.data.rewardUnlocked = true;
         if (!this.data.rewardUnlockedAt) {
           this.data.rewardUnlockedAt = Date.now();
@@ -959,11 +1055,22 @@
         this._unlockAchievement("dual_expedition", newlyUnlocked);
       }
 
+      const hadCrown = this.data.crownMasterUnlocked;
+      const allSectorsDone = LEVEL_IDS.every((id) => this.data.completedLevels[id]);
+      if (allSectorsDone) {
+        this.data.crownMasterUnlocked = true;
+        if (!this.data.crownMasterUnlockedAt) {
+          this.data.crownMasterUnlockedAt = Date.now();
+        }
+        this._unlockAchievement("crown_conqueror", newlyUnlocked);
+      }
+
       this.save();
       return {
         isNewBest,
         newlyUnlocked,
         rewardJustUnlocked: !hadReward && this.data.rewardUnlocked,
+        crownJustUnlocked: !hadCrown && this.data.crownMasterUnlocked,
       };
     }
 
@@ -2608,6 +2715,8 @@
         this._renderCavernVaultAndCrystals(ctx, cameraX * 0.35, time, quality);
       } else if (t.key === "abyss") {
         this._renderAbyssChasmDepth(ctx, cameraX * 0.34, cameraY, time, quality);
+      } else if (t.key === "crown") {
+        this._renderAuroraCrownSummit(ctx, cameraX * 0.36, time, quality);
       } else if (t.landmark === "arches") {
         this._renderIcefieldArches(ctx, cameraX * 0.36, time, quality);
       } else {
@@ -2795,6 +2904,66 @@
             ctx.fillRect(sx + 11, topY + 10 - wispY, 2, 2);
           }
           ctx.globalAlpha = 1;
+        }
+      }
+    }
+
+    _renderAuroraCrownSummit(ctx, offsetX, time, quality = "high") {
+      const highDetail = quality !== "balanced";
+      const span = 980;
+      const positions = [120, 420, 740];
+
+      // High-altitude suspended crystalline monoliths & optical halo rings at the summit
+      for (let i = 0; i < positions.length; i++) {
+        const rawX = positions[i] - ((offsetX * 0.78) % span);
+        for (let wrap = 0; wrap <= 1; wrap++) {
+          const sx = Math.round(rawX + wrap * span);
+          if (sx < -100 || sx > CONFIG.WIDTH + 100) continue;
+
+          const floatBob = Math.sin(time * 1.4 + i * 2.1) * 5;
+          const spireY = Math.round(92 + (i % 2) * 24 + floatBob);
+          const pulse = 0.55 + 0.45 * Math.sin(time * 2.5 + i * 1.7);
+
+          // Giant optical zenith ring frame behind summit spires
+          ctx.save();
+          ctx.strokeStyle = `rgba(110, 255, 200, ${(0.22 * pulse).toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(sx, spireY - 6, 30, 0, TWO_PI);
+          ctx.stroke();
+          if (highDetail) {
+            ctx.strokeStyle = "rgba(125, 235, 255, 0.16)";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(sx, spireY - 6, 40, time * 0.4, time * 0.4 + Math.PI * 1.3);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // Floating crystalline summit ice monolith
+          ctx.fillStyle = "#0a2748";
+          ctx.beginPath();
+          ctx.moveTo(sx, spireY - 34);
+          ctx.lineTo(sx + 16, spireY - 6);
+          ctx.lineTo(sx + 10, spireY + 46);
+          ctx.lineTo(sx, spireY + 62);
+          ctx.lineTo(sx - 10, spireY + 46);
+          ctx.lineTo(sx - 16, spireY - 6);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = "#195282";
+          ctx.beginPath();
+          ctx.moveTo(sx, spireY - 34);
+          ctx.lineTo(sx - 16, spireY - 6);
+          ctx.lineTo(sx - 10, spireY + 46);
+          ctx.lineTo(sx, spireY + 62);
+          ctx.closePath();
+          ctx.fill();
+
+          // Luminous aurora energy seam
+          ctx.fillStyle = `rgba(140, 255, 218, ${(0.52 * pulse).toFixed(2)})`;
+          ctx.fillRect(sx - 1, spireY - 22, 3, 52);
         }
       }
     }
@@ -3068,7 +3237,11 @@
       this.id = options.id;
       this.x = options.x;
       this.y = options.y;
-      this.targetSilhouetteId = options.targetSilhouetteId;
+      this.targetSilhouetteId = options.targetSilhouetteId || null;
+      this.targetPortal = Boolean(options.targetPortal);
+      this.requiresUpstreamIds = Array.isArray(options.requiresUpstreamIds)
+        ? options.requiresUpstreamIds.slice()
+        : [];
       this.presetAnglesDeg = Array.isArray(options.presetAnglesDeg) && options.presetAnglesDeg.length > 0
         ? options.presetAnglesDeg
         : [-60, -25, 0, 22];
@@ -3111,10 +3284,10 @@
       return Math.hypot(pcx - c.x, pcy - c.y) <= radius;
     }
 
-    rotateStep(linkedSilhouette, blockers, solidPlatforms, particles, audio) {
+    rotateStep(targetObj, blockers, solidPlatforms, particles, audio, allPrisms = null) {
       this.stepIndex = (this.stepIndex + 1) % this.presetAnglesDeg.length;
       this.angle = (this.presetAnglesDeg[this.stepIndex] * Math.PI) / 180;
-      this.evaluateBeam(linkedSilhouette, blockers, solidPlatforms);
+      this.evaluateBeam(targetObj, blockers, solidPlatforms, allPrisms);
 
       const c = this.getCenter();
       if (particles) {
@@ -3122,14 +3295,18 @@
           ? "#6effc8"
           : this.state === "BLOCKED"
             ? "#ff9f43"
-            : "#7be8ff";
+            : this.state === "UNPOWERED"
+              ? "#c4b5fd"
+              : "#7be8ff";
         particles.spawnLightPulse(c.x, c.y, sparkCol);
         particles.spawnSnowBurst(c.x, c.y, 8, 70, -50, sparkCol);
         const label = this.isAlignedToTarget
-          ? "REFRACTION LOCKED!"
+          ? (this.targetPortal ? "PORTAL SYNCED!" : "REFRACTION LOCKED!")
           : this.state === "BLOCKED"
             ? "PATH BLOCKED!"
-            : "PRISM TUNED";
+            : this.state === "UNPOWERED"
+              ? "SYNC UPSTREAM PRISM FIRST!"
+              : "PRISM TUNED";
         particles.spawnFloatingText(c.x, c.y - 22, label, sparkCol);
       }
       if (audio) {
@@ -3138,14 +3315,35 @@
       return this.state;
     }
 
-    update(dt, linkedSilhouette, blockers, solidPlatforms) {
+    update(dt, targetObj, blockers, solidPlatforms, allPrisms = null) {
       const diff = normalizeAngle(this.angle - this.displayAngle);
       this.displayAngle = normalizeAngle(this.displayAngle + diff * (1 - Math.exp(-16 * dt)));
-      this.evaluateBeam(linkedSilhouette, blockers, solidPlatforms);
+      this.evaluateBeam(targetObj, blockers, solidPlatforms, allPrisms);
     }
 
-    evaluateBeam(linkedSilhouette, blockers, solidPlatforms) {
+    evaluateBeam(targetObj, blockers, solidPlatforms, allPrisms = null) {
       const c = this.getCenter();
+      if (this.requiresUpstreamIds.length > 0 && allPrisms) {
+        for (let i = 0; i < this.requiresUpstreamIds.length; i++) {
+          const uid = this.requiresUpstreamIds[i];
+          let upstream = null;
+          for (let j = 0; j < allPrisms.length; j++) {
+            if (allPrisms[j].id === uid) {
+              upstream = allPrisms[j];
+              break;
+            }
+          }
+          if (!upstream || !upstream.isAlignedToTarget) {
+            this.state = "UNPOWERED";
+            this.isAlignedToTarget = false;
+            this.rayEndDist = 0;
+            this.hitX = c.x;
+            this.hitY = c.y;
+            return;
+          }
+        }
+      }
+
       const dx = Math.cos(this.angle);
       const dy = Math.sin(this.angle);
       let nearestBlocker = this.maxRayDist;
@@ -3170,9 +3368,12 @@
       }
 
       let targetHitDist = Infinity;
-      if (linkedSilhouette) {
-        const sc = linkedSilhouette.getCenter();
-        targetHitDist = raycastCircleHit(c.x, c.y, dx, dy, this.maxRayDist, sc.x, sc.y, 22);
+      if (targetObj) {
+        const sc = typeof targetObj.getCenter === "function"
+          ? targetObj.getCenter()
+          : { x: targetObj.x, y: targetObj.y - 24 };
+        const hitRadius = this.targetPortal ? 24 : 22;
+        targetHitDist = raycastCircleHit(c.x, c.y, dx, dy, this.maxRayDist, sc.x, sc.y, hitRadius);
       }
 
       if (targetHitDist < Infinity && targetHitDist <= nearestBlocker + 1) {
@@ -3291,15 +3492,27 @@
 
       // Nearby interaction prompt cleanly centered above prism
       if (this.isPlayerNear(player)) {
-        const prompt = isTouchDevice ? "TUNE ◈" : "[W/G/CLICK] TUNE";
+        const prompt =
+          this.state === "UNPOWERED"
+            ? "SYNC UPSTREAM PRISM"
+            : isTouchDevice
+              ? "TUNE ◈"
+              : "[W/G/CLICK] TUNE";
+        const boxW = this.state === "UNPOWERED" ? 92 : 68;
         ctx.font = "bold 7px Consolas, monospace";
         ctx.textAlign = "center";
         ctx.fillStyle = "rgba(6, 20, 42, 0.85)";
-        ctx.fillRect(sx - 34, cy - 26, 68, 12);
-        ctx.strokeStyle = this.isAlignedToTarget ? "rgba(110, 255, 200, 0.72)" : "rgba(92, 230, 255, 0.65)";
+        ctx.fillRect(sx - boxW * 0.5, cy - 26, boxW, 12);
+        ctx.strokeStyle =
+          this.isAlignedToTarget
+            ? "rgba(110, 255, 200, 0.72)"
+            : this.state === "UNPOWERED"
+              ? "rgba(196, 181, 253, 0.65)"
+              : "rgba(92, 230, 255, 0.65)";
         ctx.lineWidth = 1;
-        ctx.strokeRect(sx - 34, cy - 26, 68, 12);
-        ctx.fillStyle = this.isAlignedToTarget ? "#8cffda" : "#d9f6ff";
+        ctx.strokeRect(sx - boxW * 0.5, cy - 26, boxW, 12);
+        ctx.fillStyle =
+          this.isAlignedToTarget ? "#8cffda" : this.state === "UNPOWERED" ? "#ddd6fe" : "#d9f6ff";
         ctx.fillText(prompt, sx, cy - 17);
         ctx.textAlign = "left";
       }
@@ -5863,12 +6076,19 @@
    * Exit Aperture Portal: unlocks once all level silhouettes are captured.
    */
   class ExitPortal {
-    constructor(x, y) {
+    constructor(x, y, options = {}) {
       this.x = x;
       this.y = y;
       this.width = 28;
       this.height = 44;
+      this.requiresPrismSync = Boolean(options.requiresPrismSync);
+      this.theme = options.theme || "ridge";
+      this.prismSynced = !this.requiresPrismSync;
       this.unlocked = false;
+    }
+
+    getCenter() {
+      return { x: this.x, y: this.y - 24 };
     }
 
     checkPlayerReached(player) {
@@ -5965,7 +6185,27 @@
           ctx.fillStyle = "#ffd166";
           ctx.fillText(`LOCKED (${remainingRequired} LEFT)`, sx, sy - 57);
           ctx.textAlign = "left";
+        } else if (this.requiresPrismSync && !this.prismSynced) {
+          ctx.font = "bold 7px Consolas, monospace";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#c4b5fd";
+          ctx.fillText("LOCKED (SYNC PRISM #4)", sx, sy - 57);
+          ctx.textAlign = "left";
         }
+      }
+
+      if (this.theme === "crown") {
+        // Grand zenith crown spires & synchronization ring over final exit portal
+        const crownCol = this.unlocked ? "#8cffda" : "#7be8ff";
+        ctx.strokeStyle = crownCol;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(sx - 12, sy - 52);
+        ctx.lineTo(sx - 7, sy - 64);
+        ctx.lineTo(sx, sy - 56);
+        ctx.lineTo(sx + 7, sy - 64);
+        ctx.lineTo(sx + 12, sy - 52);
+        ctx.stroke();
       }
     }
   }
@@ -6994,7 +7234,10 @@
       this.checkpoints = layout.checkpoints.map(
         (cp) => new CheckpointMarker(cp.id, cp.x, cp.y, cp.label)
       );
-      this.exitPortal = new ExitPortal(layout.exitPortal.x, layout.exitPortal.y);
+      this.exitPortal = new ExitPortal(layout.exitPortal.x, layout.exitPortal.y, {
+        requiresPrismSync: Boolean(layout.exitPortal.requiresPrismSync),
+        theme: layout.exitPortal.theme || cfg.theme || "ridge",
+      });
       this.tutorialSigns = layout.tutorialSigns ? layout.tutorialSigns.slice() : [];
     }
 
@@ -7604,8 +7847,10 @@
       }
       if (this.ui.achRewardDesc) {
         this.ui.achRewardDesc.textContent = d.rewardUnlocked
-          ? "Aurora Prism Core active! Your iris emits a prismatic cosmic shimmer on every sector."
-          : `Complete all ${TOTAL_LEVELS} glacial sectors to unlock the cosmetic Aurora Prism halo on your iris.`;
+          ? (d.crownMasterUnlocked
+              ? "Aurora Prism Core + 5-Sector Sovereign Crown unlocked across every glacier sector!"
+              : "Aurora Prism Core active! Your iris emits a prismatic cosmic shimmer on every sector.")
+          : "Complete Sectors 01 & 02 to unlock the Aurora Prism halo; clear all 5 sectors for Crown Sovereign.";
       }
       if (this.ui.achRewardTime) {
         this.ui.achRewardTime.textContent = d.rewardUnlocked && d.rewardUnlockedAt
@@ -8342,19 +8587,24 @@
       this._updateHud();
     }
 
+    _getPrismTarget(prism) {
+      if (!prism) return null;
+      if (prism.targetPortal) return this.exitPortal;
+      for (let i = 0; i < this.silhouettes.length; i++) {
+        if (this.silhouettes[i].id === prism.targetSilhouetteId) {
+          return this.silhouettes[i];
+        }
+      }
+      return null;
+    }
+
     _syncPrismsAndSilhouettes() {
       for (let i = 0; i < this.crystalPrisms.length; i++) {
         const prism = this.crystalPrisms[i];
-        let linkedSil = null;
-        for (let k = 0; k < this.silhouettes.length; k++) {
-          if (this.silhouettes[k].id === prism.targetSilhouetteId) {
-            linkedSil = this.silhouettes[k];
-            break;
-          }
-        }
-        prism.evaluateBeam(linkedSil, this.crystalBlockers, this.solidPlatforms);
-        if (linkedSil && linkedSil.requiresRefraction) {
-          linkedSil.refractionReady = prism.isAlignedToTarget;
+        const targetObj = this._getPrismTarget(prism);
+        prism.evaluateBeam(targetObj, this.crystalBlockers, this.solidPlatforms, this.crystalPrisms);
+        if (targetObj && !prism.targetPortal && targetObj.requiresRefraction) {
+          targetObj.refractionReady = prism.isAlignedToTarget;
         }
       }
     }
@@ -8431,7 +8681,7 @@
         }
       }
       for (const prism of this.crystalPrisms) {
-        if (cp.capturedIds.has(prism.targetSilhouetteId)) {
+        if (!prism.targetPortal && cp.capturedIds.has(prism.targetSilhouetteId)) {
           prism.forceAligned();
         } else {
           prism.reset();
@@ -8441,8 +8691,14 @@
       this._prismDiagCooldown = 0;
 
       if (this.exitPortal) {
-        this.exitPortal.unlocked =
-          this.silhouettes.length > 0 && this.silhouettes.every((s) => s.captured);
+        const allSil = this.silhouettes.length > 0 && this.silhouettes.every((s) => s.captured);
+        let synced = true;
+        if (this.exitPortal.requiresPrismSync) {
+          const portalPrisms = this.crystalPrisms.filter((p) => p.targetPortal);
+          synced = portalPrisms.length > 0 && portalPrisms.every((p) => p.isAlignedToTarget);
+        }
+        this.exitPortal.prismSynced = synced;
+        this.exitPortal.unlocked = allSil && synced;
       }
 
       this.camera.reset(this.player.x, this.player.y);
@@ -8540,12 +8796,14 @@
           unlockedAt: this.progression.data.rewardUnlockedAt,
           isSpecialReward: true,
         });
-        this.showFeedback("ALL SECTORS CLEARED // AURORA PRISM REWARD UNLOCKED!", 3.4, "checkpoint");
+        this.showFeedback("SECTORS 01 & 02 CLEARED // AURORA PRISM CORE UNLOCKED!", 3.2, "checkpoint");
+      } else if (progResult.crownJustUnlocked) {
+        this.showFeedback("ALL 5 SECTORS CONQUERED // CROWN SOVEREIGN MILESTONE UNLOCKED!", 3.6, "checkpoint");
       }
       this._syncProgressionUI();
       this._queueAchievements(awardQueue);
 
-      this.transitionAlpha = 0.45;
+      this.transitionAlpha = this.currentLevel >= TOTAL_LEVELS ? 0.72 : 0.45;
       this._updateHud();
 
       const bestBadge = progResult.isNewBest ? " (NEW BEST!)" : "";
@@ -8575,17 +8833,39 @@
         this.setState(GAME_STATES.VICTORY);
       } else {
         this.audio.playVictory(true);
+        if (this.exitPortal) {
+          this.particles.spawnLightPulse(this.exitPortal.x, this.exitPortal.y - 24, "#8cffda");
+          this.particles.spawnSnowBurst(this.exitPortal.x, this.exitPortal.y - 24, 28, 150, -110, "#9effea");
+        }
+        const clearedSectors = this.progression.getCompletedSectorCount();
+        const allFiveCleared = clearedSectors === TOTAL_LEVELS;
         if (this.ui.finalTimeLabel) {
           this.ui.finalTimeLabel.textContent = `LEVEL ${TOTAL_LEVELS} TIME`;
         }
         this.ui.finalTime.textContent = `${timeStr}${bestBadge}`;
-        this.ui.finalSilhouettes.textContent = `${captured} / ${total}`;
+        this.ui.finalSilhouettes.textContent = `${captured} / ${total} • ${clearedSectors}/${TOTAL_LEVELS} SECTORS`;
         this.ui.finalExposure.textContent = expStr;
         if (this.ui.finalNote) {
-          this.ui.finalNote.textContent =
-            this.checkpointRetryCount === 0
-              ? `Clean Aurora Crown summit clear! Total lifetime captures: ${this.progression.data.totalSilhouettesCaptured}.`
-              : `All ${TOTAL_LEVELS} sectors complete (${this.checkpointRetryCount} checkpoint recovery) — total captures: ${this.progression.data.totalSilhouettesCaptured}.`;
+          this.ui.finalNote.textContent = allFiveCleared
+            ? `Grand Expedition Complete! All 5 glacial sectors conquered with ${this.progression.data.totalSilhouettesCaptured} total silhouette captures.`
+            : `Aurora Crown summit conquered (${clearedSectors}/${TOTAL_LEVELS} total sectors cleared). Finish any remaining sector to earn Crown Sovereign!`;
+        }
+        if (this.ui.finalRewardBanner) {
+          const titleEl = this.ui.finalRewardBanner.querySelector
+            ? this.ui.finalRewardBanner.querySelector(".reward-title")
+            : null;
+          const descEl = this.ui.finalRewardBanner.querySelector
+            ? this.ui.finalRewardBanner.querySelector(".reward-desc")
+            : null;
+          const showMilestone = Boolean(this.progression.data.crownMasterUnlocked || this.progression.data.rewardUnlocked);
+          this.ui.finalRewardBanner.classList.toggle("hidden", !showMilestone);
+          if (this.progression.data.crownMasterUnlocked) {
+            if (titleEl) titleEl.textContent = "5-SECTOR MILESTONE // CROWN SOVEREIGN + AURORA PRISM CORE";
+            if (descEl) descEl.textContent = `All 5 glacial sectors mastered (${this.progression.data.totalSilhouettesCaptured} lifetime captures) — Crown Sovereign permanently recorded!`;
+          } else if (this.progression.data.rewardUnlocked) {
+            if (titleEl) titleEl.textContent = "REWARD ACTIVE // AURORA PRISM CORE";
+            if (descEl) descEl.textContent = `Summit finale complete (${clearedSectors}/${TOTAL_LEVELS} sectors cleared) — Aurora Prism Core active!`;
+          }
         }
         this.setState(GAME_STATES.FINAL_VICTORY);
       }
@@ -8750,17 +9030,9 @@
               }
             }
             if (clickedPrism) {
-              let linkedSil = null;
-              for (const s of this.silhouettes) {
-                if (s.id === clickedPrism.targetSilhouetteId) {
-                  linkedSil = s;
-                  break;
-                }
-              }
-              clickedPrism.rotateStep(linkedSil, this.crystalBlockers, this.solidPlatforms, this.particles, this.audio);
-              if (linkedSil && linkedSil.requiresRefraction) {
-                linkedSil.refractionReady = clickedPrism.isAlignedToTarget;
-              }
+              const targetObj = this._getPrismTarget(clickedPrism);
+              clickedPrism.rotateStep(targetObj, this.crystalBlockers, this.solidPlatforms, this.particles, this.audio, this.crystalPrisms);
+              this._syncPrismsAndSilhouettes();
               this.input.mouse.justClicked = false;
               this.input.mouse.isDown = false;
               this.aperture.closeShutter(false);
@@ -8787,17 +9059,9 @@
               }
             }
             if (nearestPrism) {
-              let linkedSil = null;
-              for (const s of this.silhouettes) {
-                if (s.id === nearestPrism.targetSilhouetteId) {
-                  linkedSil = s;
-                  break;
-                }
-              }
-              nearestPrism.rotateStep(linkedSil, this.crystalBlockers, this.solidPlatforms, this.particles, this.audio);
-              if (linkedSil && linkedSil.requiresRefraction) {
-                linkedSil.refractionReady = nearestPrism.isAlignedToTarget;
-              }
+              const targetObj = this._getPrismTarget(nearestPrism);
+              nearestPrism.rotateStep(targetObj, this.crystalBlockers, this.solidPlatforms, this.particles, this.audio, this.crystalPrisms);
+              this._syncPrismsAndSilhouettes();
             }
           }
         }
@@ -8856,16 +9120,10 @@
 
           for (let i = 0; i < this.crystalPrisms.length; i++) {
             const prism = this.crystalPrisms[i];
-            let linkedSil = null;
-            for (let k = 0; k < this.silhouettes.length; k++) {
-              if (this.silhouettes[k].id === prism.targetSilhouetteId) {
-                linkedSil = this.silhouettes[k];
-                break;
-              }
-            }
-            prism.update(stepDt, linkedSil, this.crystalBlockers, this.solidPlatforms);
-            if (linkedSil && linkedSil.requiresRefraction) {
-              linkedSil.refractionReady = prism.isAlignedToTarget;
+            const targetObj = this._getPrismTarget(prism);
+            prism.update(stepDt, targetObj, this.crystalBlockers, this.solidPlatforms, this.crystalPrisms);
+            if (targetObj && !prism.targetPortal && targetObj.requiresRefraction) {
+              targetObj.refractionReady = prism.isAlignedToTarget;
             }
           }
 
@@ -8966,10 +9224,16 @@
           for (let i = 0; i < this.silhouettes.length; i++) {
             if (this.silhouettes[i].captured) capturedCount++;
           }
-          this.exitPortal.unlocked =
-            this.silhouettes.length > 0 && capturedCount === this.silhouettes.length;
+          const allSilDone = this.silhouettes.length > 0 && capturedCount === this.silhouettes.length;
+          let portalPrismSynced = true;
+          if (this.exitPortal.requiresPrismSync) {
+            const portalPrisms = this.crystalPrisms.filter((p) => p.targetPortal);
+            portalPrismSynced = portalPrisms.length > 0 && portalPrisms.every((p) => p.isAlignedToTarget);
+          }
+          this.exitPortal.prismSynced = portalPrismSynced;
+          this.exitPortal.unlocked = allSilDone && portalPrismSynced;
 
-          if (!this.exitPortal.unlocked && this.aperture.exposureRemaining <= 0) {
+          if (!allSilDone && this.aperture.exposureRemaining <= 0) {
             this.aperture.closeShutter(true);
             this.audio.playCrash();
             this._triggerFail(
@@ -9170,6 +9434,13 @@
             ? "Reach the Aurora Crown Summit Portal →"
             : "Enter the glowing Exit Aperture ahead →";
         objectiveText = `All silhouettes captured (${capturedCount}/${totalCount})! ${exitMsg}`;
+      } else if (
+        this.silhouettes.length > 0 &&
+        capturedCount === totalCount &&
+        this.exitPortal &&
+        this.exitPortal.requiresPrismSync
+      ) {
+        objectiveText = `All silhouettes captured! Synchronize Final Prism #4 (${prismHint}) into the Aurora Portal past the shutter.`;
       } else if (
         nearest &&
         nearest.requiresRefraction &&
