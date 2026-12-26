@@ -4602,6 +4602,12 @@
 
       const h = Math.round(16 * this.scale);
       const w = Math.round(5 * this.scale);
+      // Subtle ground-ice crystalline reflection beneath beacon base
+      ctx.fillStyle = `rgba(120, 238, 255, ${(0.14 * pulse).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy + 2, w + 4, 2.2, 0, 0, TWO_PI);
+      ctx.fill();
+
       // Frost base mound
       ctx.fillStyle = "#0e3156";
       ctx.beginPath();

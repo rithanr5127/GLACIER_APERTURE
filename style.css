@@ -533,6 +533,16 @@ body {
   padding-bottom: max(2px, env(safe-area-inset-bottom));
 }
 
+#game-shell.is-portrait .overlay {
+  position: fixed;
+  inset: 0;
+  padding:
+    max(12px, env(safe-area-inset-top))
+    max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+}
+
 .touch-group {
   display: flex;
   align-items: center;
@@ -677,6 +687,33 @@ body {
   .touch-btn-accent,
   .touch-btn-prism {
     min-width: 48px;
+  }
+}
+
+@media (max-width: 440px) {
+  .touch-controls {
+    left: 4px;
+    right: 4px;
+    bottom: 4px;
+    gap: 4px;
+  }
+
+  .touch-group {
+    gap: 3px;
+    padding: 3px 4px;
+  }
+
+  .touch-btn {
+    min-width: 37px;
+    min-height: 40px;
+    padding: 4px 5px;
+    border-radius: 8px;
+  }
+
+  .touch-btn-wide,
+  .touch-btn-accent,
+  .touch-btn-prism {
+    min-width: 43px;
   }
 }
 
